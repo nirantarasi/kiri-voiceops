@@ -30,8 +30,10 @@ brew tap vinaycharlie01/kai https://github.com/vinaycharlie01/kiri
 brew install --cask kai
 ```
 
-Open **Kai** from Applications (or `open -a Kai`). It starts its engine by
-itself: the status bar says **Starting Kiri's engine…**, then **Kiri … · 0
+Open **Kai** from Applications (or `open -a Kai`). The first time, macOS
+blocks it because it isn't notarized by Apple yet: open **System Settings →
+Privacy & Security**, click **Open Anyway** next to "Kai was blocked", and
+confirm. You only do this once. Kai then starts its engine by itself: the status bar says **Starting Kiri's engine…**, then **Kiri … · 0
 containers**. Homebrew also puts the `kiri` command on your PATH.
 
 To get a newer Kai later: `brew upgrade --cask --greedy kai`.
@@ -71,7 +73,7 @@ also use Kiri itself, those are its containers and images too.)
      **Open Anyway** next to "Kai was blocked",
    - confirm with **Open Anyway** and your password.
 
-   You only do this once. (Homebrew does this step for you.)
+   You only do this once.
 
 To uninstall a DMG install: quit Kai, run
 `pkill -f 'Kai.app/Contents/MacOS/kiri daemon'` to stop the engine, and drag

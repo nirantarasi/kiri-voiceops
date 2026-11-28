@@ -130,7 +130,6 @@ jobs:
           brew style --cask kai-ci/test/kai
           brew install --cask kai-ci/test/kai
           test -x /Applications/Kai.app/Contents/MacOS/kai
-          [ -z "$(xattr -p com.apple.quarantine /Applications/Kai.app 2>/dev/null)" ]
           out=$(kiri 2>&1 || true)
           grep -q '^usage: kiri' <<< "$out" || { echo "kiri on PATH: $out"; exit 1; }
           # The engine as Kai starts it. Its API answers without the VM, which

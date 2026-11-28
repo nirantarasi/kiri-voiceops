@@ -20,19 +20,11 @@ cask "kai" do
   homepage "https://github.com/vinaycharlie01/kiri/tree/main/desktop"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Kai.app"
   # Kiri's command line, from inside the app (`kiri run`, `kiri ps`, …).
   binary "#{appdir}/Kai.app/Contents/MacOS/kiri"
-
-  # Builds are not notarized by Apple yet: without this, macOS refuses to
-  # open the app until it is allowed in System Settings › Privacy & Security.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args:         ["-dr", "com.apple.quarantine", "#{appdir}/Kai.app"],
-                   must_succeed: false
-  end
 
   # Quit Kai, then stop the engine it started (it keeps running after Kai
   # quits). On SIGTERM the engine stops its containers' VM and unmounts ~/Kiri.
@@ -53,6 +45,8 @@ cask "kai" do
 
   caveats <<~EOS
     Open Kai from Applications: it starts its container engine by itself.
+    Kai isn't notarized by Apple yet: the first time, macOS blocks it. Allow it
+    once in System Settings > Privacy & Security > "Open Anyway".
     `kiri` is on your PATH, e.g. `kiri run -d --name web -p 8080:80 nginx`.
 
     `brew uninstall --cask kai` keeps your containers, images and volumes;
