@@ -24,12 +24,14 @@ on:
       - 'guest/**'
       - 'xtask/**'
       - 'Cargo.lock'
+      - 'Casks/**'
       - '.github/workflows/kai-macos.yml'
   pull_request:
     paths:
       - 'crates/kai-*/**'
       - 'desktop/**'
       - 'xtask/**'
+      - 'Casks/**'
       - '.github/workflows/kai-macos.yml'
 
 permissions:
@@ -111,6 +113,38 @@ jobs:
           out=$("$app/Contents/MacOS/kai" --nope 2>&1 || true)
           grep -q '^kai: usage:' <<< "$out" || { echo "$out"; exit 1; }
           du -sh "$app" target/Kai-*.dmg | tee -a "$GITHUB_STEP_SUMMARY"
+      # The Homebrew cask (Casks/kai.rb), as people use it, against the DMG
+      # just built: style, install, what install puts where, uninstall, and
+      # that uninstall leaves nothing running or behind.
+      - name: Homebrew install and uninstall
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          dmg=$(ls "$PWD"/target/Kai-*.dmg)
+          brew tap-new --no-git kai-ci/test >/dev/null
+          tap="$(brew --repository)/Library/Taps/kai-ci/homebrew-test"
+          mkdir -p "$tap/Casks"
+          sed "s|https://github.com/vinaycharlie01/kiri/releases/latest/download/Kai-arm64.dmg|file://$dmg|" Casks/kai.rb > "$tap/Casks/kai.rb"
+          grep -q "file://$dmg" "$tap/Casks/kai.rb"
+          brew style --cask kai-ci/test/kai
+          brew install --cask kai-ci/test/kai
+          test -x /Applications/Kai.app/Contents/MacOS/kai
+          [ -z "$(xattr -p com.apple.quarantine /Applications/Kai.app 2>/dev/null)" ]
+          out=$(kiri 2>&1 || true)
+          grep -q '^usage: kiri' <<< "$out" || { echo "kiri on PATH: $out"; exit 1; }
+          # The engine as Kai starts it. Its API answers without the VM, which
+          # boots on first use (this runner can't run it).
+          /Applications/Kai.app/Contents/MacOS/kiri daemon > "$RUNNER_TEMP/daemon.log" 2>&1 &
+          up=no
+          for _ in $(seq 50); do curl -sf --unix-socket "$HOME/.kiri/run/docker.sock" http://d/_ping >/dev/null && { up=yes; break; }; sleep 0.2; done
+          echo "engine answered before uninstall: $up" | tee -a "$GITHUB_STEP_SUMMARY"
+          brew uninstall --cask kai-ci/test/kai
+          test ! -e /Applications/Kai.app
+          if command -v kiri; then echo "uninstall left kiri on PATH"; exit 1; fi
+          sleep 2
+          if pgrep -fl 'Kai.app/Contents/MacOS/kiri daemon'; then echo "uninstall left the engine running"; exit 1; fi
+          echo "brew install and uninstall: ok" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Kai-macOS-arm64
@@ -135,4 +169,7 @@ jobs:
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Kai $TAG" --notes "Kai for macOS (Apple silicon): open the DMG and drag Kai to Applications."
+          # Also under a fixed name: Homebrew's cask downloads
+          # releases/latest/download/Kai-arm64.dmg.
+          cp dmg/Kai-*-arm64.dmg dmg/Kai-arm64.dmg
           gh release upload "$TAG" dmg/*.dmg --repo "$GITHUB_REPOSITORY" --clobber

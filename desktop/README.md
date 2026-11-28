@@ -14,7 +14,47 @@ Docker Desktop, no separate Kiri and no Rust toolchain to install.
 - A MacBook with **Apple silicon (M1 or later)** and **macOS 14 (Sonoma) or later**
 - About 1 GB of free disk space
 
-## Install
+## Install with Homebrew (recommended)
+
+If you don't have [Homebrew](https://brew.sh) yet, install it first (then run
+the **Next steps** lines it prints):
+
+```sh
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Then install Kai:
+
+```sh
+brew tap vinaycharlie01/kai https://github.com/vinaycharlie01/kiri
+brew install --cask kai
+```
+
+Open **Kai** from Applications (or `open -a Kai`). It starts its engine by
+itself: the status bar says **Starting Kiri's engine…**, then **Kiri … · 0
+containers**. Homebrew also puts the `kiri` command on your PATH.
+
+To get a newer Kai later: `brew upgrade --cask --greedy kai`.
+
+## Uninstall
+
+```sh
+brew uninstall --cask kai
+```
+
+This quits Kai, stops its engine and removes the app and the `kiri` command.
+Your containers, images and volumes stay, so reinstalling picks up where you
+left off. To remove **everything**, including all engine data:
+
+```sh
+brew uninstall --zap --cask kai
+brew untap vinaycharlie01/kai      # optional: forget the tap too
+```
+
+(`--zap` deletes `~/.kiri` and `~/Library/Application Support/Kiri`. If you
+also use Kiri itself, those are its containers and images too.)
+
+## Install without Homebrew
 
 1. **Download** `Kai-<version>-arm64.dmg`:
    - from the repository's [Releases](https://github.com/vinaycharlie01/kiri/releases)
@@ -31,14 +71,16 @@ Docker Desktop, no separate Kiri and no Rust toolchain to install.
      **Open Anyway** next to "Kai was blocked",
    - confirm with **Open Anyway** and your password.
 
-   You only do this once.
+   You only do this once. (Homebrew does this step for you.)
 
-Kai opens and starts its engine: the status bar says **Starting Kiri's
-engine…**, then **Kiri … · 0 containers**. That's it.
+To uninstall a DMG install: quit Kai, run
+`pkill -f 'Kai.app/Contents/MacOS/kiri daemon'` to stop the engine, and drag
+Kai from Applications to the Trash.
 
 ## Try it
 
-Kai's engine also gives you the `kiri` command. Add it to your Terminal once:
+Kai's engine also gives you the `kiri` command. Homebrew puts it on your
+PATH; after a DMG install, add it once:
 
 ```sh
 echo 'export PATH="/Applications/Kai.app/Contents/MacOS:$PATH"' >> ~/.zshrc
@@ -82,7 +124,8 @@ To choose dark or light yourself instead of following macOS:
 |--------------|------------|
 | "Kai is damaged and can't be opened" | The download was quarantined. In Terminal: `xattr -dr com.apple.quarantine /Applications/Kai.app`, then open Kai again. |
 | Kai says **Could not start Kiri's engine** | The message names a log file (`~/.kiri/daemon.log`). Click **Start engine** on the Overview to try again; if it fails again, report it with that log. |
-| `kiri: command not found` | Do the PATH step under **Try it**, or open a new Terminal window. |
+| `kiri: command not found` | After a DMG install, do the PATH step under **Try it**; otherwise open a new Terminal window. |
+| `brew install` says `kiri` already exists | Kiri itself is installed with its own `kiri` command. Uninstall one of them first: they share the same engine. |
 | You have an Intel Mac | This build is for Apple silicon. An Intel build is possible (`--arch x86_64`) but not published yet. |
 
 ## Reporting a problem
@@ -90,17 +133,6 @@ To choose dark or light yourself instead of following macOS:
 Open an issue at <https://github.com/vinaycharlie01/kiri/issues> with your
 Mac model and macOS version ( → About This Mac), what you did, a screenshot,
 and `~/.kiri/daemon.log` if the engine is involved.
-
-## Uninstall
-
-Quit Kai, then:
-
-```sh
-kiri rm -f $(kiri ps -aq) 2>/dev/null     # your containers, if you want them gone
-pkill -f 'Kai.app/Contents/MacOS/kiri'    # the engine
-rm -rf /Applications/Kai.app
-rm -rf ~/.kiri "$HOME/Library/Application Support/Kiri"   # all engine data: images, volumes
-```
 
 ## For developers: building Kai.app yourself
 
