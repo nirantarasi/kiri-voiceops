@@ -83,9 +83,14 @@ pub fn kai_app(root: &Path, arch: Arch) -> io::Result<PathBuf> {
     let plist = fs::read_to_string(contents.join("Info.plist"))?;
     fs::write(contents.join("Info.plist"), kai_plist(&plist)?)?;
 
-    // Inside out: Kai's binary, then the bundle. kiri and the docker tools
-    // keep the signatures `app` gave them (kiri with its entitlement).
+    // Inside out: the executables, then the bundle. kiri is signed again:
+    // `app` signed it as Kiri.app's main executable, and a main executable's
+    // signature seals the bundle's Info.plist, which is now Kai's (codesign:
+    // "invalid Info.plist (plist or signature have been modified) In
+    // subcomponent: Contents/MacOS/kiri"). It keeps the virtualization
+    // entitlement Kiri's VM needs. The docker tools keep their signatures.
     let identity = signing_identity();
+    run(sign(&identity, Some(&root.join("crates/kiri/kiri.entitlements"))).arg(contents.join("MacOS/kiri")))?;
     run(sign(&identity, None).arg(contents.join("MacOS/kai")))?;
     run(sign(&identity, None).arg(&app))?;
     run(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(&app))?;
