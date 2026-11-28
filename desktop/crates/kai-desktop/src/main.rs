@@ -114,8 +114,60 @@ fn services(engine: KiriEngine, kiri: Option<PathBuf>) -> Services {
     }
 }
 
+/// Kai's own log: `~/Library/Logs/Kai/kai.log` on a Mac, where Console.app
+/// shows it, else `~/.kiri/kai.log`. Opened from Finder or the Dock, Kai has
+/// no terminal, so whatever stops it at start must be written here.
+fn log_path() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some(if cfg!(target_os = "macos") {
+        home.join("Library/Logs/Kai/kai.log")
+    } else {
+        home.join(".kiri/kai.log")
+    })
+}
+
+/// One line on stderr and in Kai's log. Never fails: logging is best effort.
+fn log(line: &str) {
+    eprintln!("kai: {line}");
+    let Some(path) = log_path() else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let secs = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{secs} {line}");
+    }
+}
+
+/// The arguments Kai reads. macOS may add `-psn_0_<n>` (a process serial
+/// number) when LaunchServices opens an app, notably after the first-launch
+/// security check: it is not ours, and must not stop Kai opening.
+fn our_args(raw: impl Iterator<Item = String>) -> Vec<String> {
+    raw.filter(|a| !a.starts_with("-psn_")).collect()
+}
+
 fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // A panic is logged before the default hook prints it (to no terminal,
+    // when opened from Finder).
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log(&format!("crashed: {info}"));
+        default_hook(info);
+    }));
+    let args = our_args(std::env::args().skip(1));
+    log(&format!(
+        "starting {} {} from {}",
+        PRODUCT,
+        env!("CARGO_PKG_VERSION"),
+        std::env::current_exe().map_or_else(|_| "?".into(), |e| e.display().to_string())
+    ));
     let Args {
         engine,
         kiri,
@@ -123,10 +175,18 @@ fn main() -> std::process::ExitCode {
     } = match parse_args(&args) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("kai: {e}");
+            log(&e);
             return std::process::ExitCode::FAILURE;
         }
     };
+    log(&format!(
+        "engine at {}; {}",
+        engine.socket().display(),
+        kiri.as_ref().map_or_else(
+            || "no bundled engine to start".to_owned(),
+            |k| format!("may start {}", k.display())
+        )
+    ));
     let services = services(engine, kiri);
     gpui_platform::application().run(move |cx: &mut App| {
         kai_ui::bind_keys(cx);
@@ -153,9 +213,12 @@ fn main() -> std::process::ExitCode {
                 )
             })
         });
-        if let Err(e) = opened {
-            eprintln!("kai: cannot open a window: {e}");
-            cx.quit();
+        match opened {
+            Ok(_) => log("window open"),
+            Err(e) => {
+                log(&format!("cannot open a window: {e:#}"));
+                cx.quit();
+            }
         }
         cx.activate(true);
     });
@@ -203,6 +266,19 @@ mod tests {
             "no engine beside Kai: nothing to start"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn macos_process_serial_numbers_are_ignored() {
+        let raw = ["-psn_0_1234567", "--theme", "dark"].map(String::from);
+        assert_eq!(our_args(raw.into_iter()), ["--theme", "dark"]);
+        let a = args(
+            &our_args(["-psn_0_42".to_owned()].into_iter())
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        );
+        assert!(a.is_ok(), "a Finder launch must not be a usage error");
     }
 
     #[test]

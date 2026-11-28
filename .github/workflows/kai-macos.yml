@@ -113,6 +113,35 @@ jobs:
           out=$("$app/Contents/MacOS/kai" --nope 2>&1 || true)
           grep -q '^kai: usage:' <<< "$out" || { echo "$out"; exit 1; }
           du -sh "$app" target/Kai-*.dmg | tee -a "$GITHUB_STEP_SUMMARY"
+      # Kai as Finder opens it: through LaunchServices, with no terminal. It
+      # must stay up and open its window. The screenshot and Kai's own log
+      # are kept as the Kai-launch artifact, pass or fail.
+      - name: Open Kai.app like Finder does
+        run: |
+          out="$RUNNER_TEMP/launch"; mkdir -p "$out"
+          log=~/Library/Logs/Kai/kai.log
+          rm -f "$log"
+          open target/Kai.app
+          for _ in $(seq 30); do grep -q 'window open' "$log" 2>/dev/null && break; sleep 1; done
+          sleep 5
+          screencapture -x "$out/kai.png" || echo "could not take a screenshot"
+          cp "$log" "$out/" 2>/dev/null || true
+          echo "--- kai.log"; cat "$log" 2>/dev/null || echo "(no kai.log)"
+          running=yes; pgrep -x kai >/dev/null || running=no
+          echo "Kai running after launch: $running" | tee -a "$GITHUB_STEP_SUMMARY"
+          osascript -e 'quit app "Kai"' 2>/dev/null || pkill -x kai || true
+          # The engine Kai started from target/Kai.app: not the one the
+          # Homebrew step checks for.
+          pkill -f 'Kai.app/Contents/MacOS/kiri daemon' || true
+          sleep 2
+          [ "$running" = yes ] || { echo "Kai quit (or never started) after being opened"; exit 1; }
+          grep -q 'window open' "$log" || { echo "Kai never opened its window"; exit 1; }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: Kai-launch
+          path: ${{ runner.temp }}/launch
+          if-no-files-found: ignore
       # The Homebrew cask (Casks/kai.rb), as people use it, against the DMG
       # just built: style, install, what install puts where, uninstall, and
       # that uninstall leaves nothing running or behind.

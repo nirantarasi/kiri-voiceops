@@ -124,6 +124,7 @@ To choose dark or light yourself instead of following macOS:
 
 | What you see | What to do |
 |--------------|------------|
+| Kai's window doesn't appear, or Kai quits at once | Kai writes what happened to `~/Library/Logs/Kai/kai.log` (open it with Console.app, or `cat` it). Opening Kai from Terminal shows the same: `/Applications/Kai.app/Contents/MacOS/kai`. Please report it with that log. |
 | "Kai is damaged and can't be opened" | The download was quarantined. In Terminal: `xattr -dr com.apple.quarantine /Applications/Kai.app`, then open Kai again. |
 | Kai says **Could not start Kiri's engine** | The message names a log file (`~/.kiri/daemon.log`). Click **Start engine** on the Overview to try again; if it fails again, report it with that log. |
 | `kiri: command not found` | After a DMG install, do the PATH step under **Try it**; otherwise open a new Terminal window. |
