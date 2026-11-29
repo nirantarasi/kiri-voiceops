@@ -102,7 +102,19 @@ impl Badge {
         self.style = BadgeStyle::Dot;
         self
     }
+}
 
+impl From<rune_kit::BadgeVariant> for BadgeVariant {
+    fn from(v: rune_kit::BadgeVariant) -> Self {
+        match v {
+            rune_kit::BadgeVariant::Neutral => Self::Muted,
+            rune_kit::BadgeVariant::Accent => Self::Accent,
+            rune_kit::BadgeVariant::Subtle => Self::Info,
+        }
+    }
+}
+
+impl Badge {
     pub fn render(self, theme: &Theme) -> Div {
         let col = self.variant.color(theme);
 

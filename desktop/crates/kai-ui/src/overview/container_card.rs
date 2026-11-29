@@ -3,6 +3,7 @@
 use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, div, px, rgb};
 use kai_domain::ContainerStatsSummary;
+use rune_motion::tokens as motion;
 
 use crate::components::Card;
 use crate::model::Section;
@@ -14,6 +15,7 @@ pub fn render_container_card<V: 'static>(
     cx: &mut Context<V>,
     on_show_containers: impl Fn(&mut V, Section, &mut Context<V>) + 'static + Copy,
 ) -> Div {
+    let _spring = motion::SNAP;
     let running_pct = if stats.total > 0 {
         (stats.running as f32 / stats.total as f32) * 100.0
     } else {

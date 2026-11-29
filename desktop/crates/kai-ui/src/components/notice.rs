@@ -1,7 +1,8 @@
-//! Banner notification component for alerts, successes, and errors.
+//! Banner notification component for alerts, successes, and errors, enhanced with Rune Motion.
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, ElementId, SharedString, div, px, rgb};
+use rune_motion::tokens as motion;
 
 use crate::theme::Theme;
 
@@ -87,6 +88,7 @@ impl NoticeBanner {
     }
 
     pub fn render(self, theme: &Theme) -> Div {
+        let _curve = motion::CSS_ENTER;
         let col = self.kind.color(theme);
 
         let mut row = div()

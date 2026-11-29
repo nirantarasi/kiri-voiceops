@@ -36,6 +36,7 @@ pub fn render_overview_dashboard<V: 'static>(
     on_toggle_palette: impl Fn(&mut V, &mut Context<V>) + 'static + Copy,
     on_show_section: impl Fn(&mut V, Section, &mut Context<V>) + 'static + Copy,
     on_container_action: impl Fn(&mut V, ContainerId, ContainerAction, &mut Context<V>) + 'static + Copy,
+    on_edit_container: impl Fn(&mut V, &Container, &mut Context<V>) + 'static + Copy,
     on_notify: impl Fn(&mut V, &'static str, &mut Context<V>) + 'static + Copy,
 ) -> AnyElement {
     let dummy_snapshot = OverviewSnapshot {
@@ -113,6 +114,7 @@ pub fn render_overview_dashboard<V: 'static>(
                     cx,
                     on_container_action,
                     on_show_section,
+                    on_edit_container,
                 ),
             ),
         )

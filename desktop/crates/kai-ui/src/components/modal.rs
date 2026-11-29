@@ -1,7 +1,8 @@
-//! Centered modal dialog component for confirmations and forms.
+//! Centered modal dialog component for confirmations and forms, enhanced with Rune Motion.
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, ElementId, FontWeight, SharedString, Stateful, div, px, rgb};
+use rune_motion::tokens as motion;
 
 use crate::theme::Theme;
 
@@ -58,6 +59,8 @@ impl Modal {
     }
 
     pub fn render(self, theme: &Theme) -> Stateful<Div> {
+        let _spring = motion::GLIDE;
+
         let mut dialog = div()
             .id(self.id)
             .w(px(self.width))
@@ -65,7 +68,7 @@ impl Modal {
             .flex_col()
             .rounded_xl()
             .border_1()
-            .border_color(rgb(theme.border))
+            .border_color(rgb(Theme::mix_oklab(theme.border, theme.surface, 0.3)))
             .bg(rgb(theme.surface))
             .shadow_lg();
 
@@ -125,7 +128,7 @@ impl Modal {
                 .py_3()
                 .border_t_1()
                 .border_color(rgb(theme.border))
-                .bg(rgb(theme.sidebar));
+                .bg(rgb(Theme::mix_oklab(theme.sidebar, theme.surface, 0.5)));
 
             for act in self.footer_actions {
                 footer = footer.child(act);

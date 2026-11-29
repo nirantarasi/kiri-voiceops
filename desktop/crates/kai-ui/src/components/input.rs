@@ -13,6 +13,8 @@ pub struct TextInput {
     is_search: bool,
     width: Option<f32>,
     disabled: bool,
+    focused: bool,
+    selected_all: bool,
 }
 
 impl TextInput {
@@ -24,6 +26,8 @@ impl TextInput {
             is_search: false,
             width: None,
             disabled: false,
+            focused: false,
+            selected_all: false,
         }
     }
 
@@ -35,6 +39,8 @@ impl TextInput {
             is_search: true,
             width: None,
             disabled: false,
+            focused: false,
+            selected_all: false,
         }
     }
 
@@ -53,8 +59,24 @@ impl TextInput {
         self
     }
 
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    pub fn selected_all(mut self, selected: bool) -> Self {
+        self.selected_all = selected;
+        self
+    }
+
     pub fn render(self, theme: &Theme) -> Stateful<Div> {
         let has_value = !self.value.is_empty();
+        let border_col = if self.focused { theme.accent } else { theme.border };
+        let bg_col = if self.focused {
+            Theme::tint(theme.accent, 0x0c)
+        } else {
+            Theme::color(theme.surface)
+        };
 
         let mut container = div()
             .id(self.id)
@@ -65,8 +87,8 @@ impl TextInput {
             .py(px(4.))
             .rounded_md()
             .border_1()
-            .border_color(rgb(theme.border))
-            .bg(rgb(theme.surface))
+            .border_color(rgb(border_col))
+            .bg(bg_col)
             .text_sm()
             .text_color(rgb(theme.text));
 
@@ -84,16 +106,33 @@ impl TextInput {
             container = container.child(
                 div()
                     .text_xs()
-                    .text_color(rgb(theme.faint))
+                    .text_color(if self.focused { rgb(theme.accent) } else { rgb(theme.faint) })
                     .child("⌕"),
             );
         }
+
+        let is_highlighted = self.focused && self.selected_all && has_value;
+        let text_bg = if is_highlighted {
+            Theme::tint(theme.accent, 0x40)
+        } else {
+            Theme::color(0x00000000)
+        };
+        let text_color = if is_highlighted {
+            rgb(theme.accent)
+        } else if has_value {
+            rgb(theme.text)
+        } else {
+            rgb(theme.faint)
+        };
 
         let content = if has_value {
             div()
                 .flex_1()
                 .truncate()
-                .text_color(rgb(theme.text))
+                .text_color(text_color)
+                .bg(text_bg)
+                .rounded_sm()
+                .px(if is_highlighted { px(3.) } else { px(0.) })
                 .child(self.value)
         } else {
             div()
@@ -104,6 +143,15 @@ impl TextInput {
         };
 
         container = container.child(content);
+
+        if self.focused {
+            container = container.child(
+                div()
+                    .w(px(2.))
+                    .h(px(14.))
+                    .bg(rgb(theme.accent)),
+            );
+        }
 
         container
     }

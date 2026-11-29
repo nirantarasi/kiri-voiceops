@@ -1,4 +1,4 @@
-//! Split panel layout component for multi-pane views and sidebars.
+//! Split panel layout component for multi-pane views and sidebars, following Rune Kit SplitView patterns.
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, div, px, rgb};
@@ -62,7 +62,8 @@ impl SplitPanel {
                     div()
                         .w(px(self.divider_size))
                         .h_full()
-                        .bg(rgb(theme.border)),
+                        .bg(rgb(theme.border))
+                        .hover(|s| s.bg(rgb(theme.accent))),
                 )
                 .child(self.second),
             SplitDirection::Vertical => div()
@@ -74,7 +75,8 @@ impl SplitPanel {
                     div()
                         .h(px(self.divider_size))
                         .w_full()
-                        .bg(rgb(theme.border)),
+                        .bg(rgb(theme.border))
+                        .hover(|s| s.bg(rgb(theme.accent))),
                 )
                 .child(self.second),
         }

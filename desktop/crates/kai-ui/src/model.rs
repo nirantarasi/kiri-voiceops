@@ -210,7 +210,12 @@ mod tests {
 
     #[test]
     fn every_live_section_is_in_the_sidebar_once() {
-        for s in [Section::Overview, Section::Containers, Section::Settings] {
+        for s in [
+            Section::Overview,
+            Section::Containers,
+            Section::Images,
+            Section::Settings,
+        ] {
             let n = NAV
                 .iter()
                 .flat_map(|(_, items)| items.iter())
@@ -228,7 +233,8 @@ mod tests {
             [
                 RowButton::Action(ContainerAction::Stop),
                 RowButton::Action(ContainerAction::Restart),
-                RowButton::Action(ContainerAction::Pause)
+                RowButton::Action(ContainerAction::Pause),
+                RowButton::Action(ContainerAction::Kill)
             ]
         );
     }
