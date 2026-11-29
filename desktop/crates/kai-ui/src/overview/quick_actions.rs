@@ -95,6 +95,16 @@ pub fn render_quick_actions<V: 'static>(
         move |view, cx| on_show_containers(view, Section::Containers, cx),
     ));
 
+    // 6. Images view (Phase 4)
+    bar = bar.child(action_button(
+        theme,
+        "qa-images",
+        "Images View",
+        "⌘4",
+        cx,
+        move |view, cx| on_show_containers(view, Section::Images, cx),
+    ));
+
     bar
 }
 

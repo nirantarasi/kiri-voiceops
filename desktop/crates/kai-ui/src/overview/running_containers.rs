@@ -15,6 +15,7 @@ pub fn render_running_containers<V: 'static>(
     cx: &mut Context<V>,
     on_action: impl Fn(&mut V, ContainerId, ContainerAction, &mut Context<V>) + 'static + Copy,
     on_show_containers: impl Fn(&mut V, Section, &mut Context<V>) + 'static + Copy,
+    on_edit_container: impl Fn(&mut V, &Container, &mut Context<V>) + 'static + Copy,
 ) -> Div {
     let running: Vec<&Container> = containers
         .iter()
@@ -127,6 +128,17 @@ pub fn render_running_containers<V: 'static>(
                     .render(theme)
                     .on_click(cx.listener(move |view, _, _, cx| {
                         on_action(view, cid_restart.clone(), ContainerAction::Restart, cx);
+                    })),
+            );
+
+            let edit_container = (*c).clone();
+            actions_col = actions_col.child(
+                Button::new(format!("ov-edit-{}", cid.as_str()), "Edit")
+                    .size(ButtonSize::Sm)
+                    .secondary()
+                    .render(theme)
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        on_edit_container(view, &edit_container, cx);
                     })),
             );
         }

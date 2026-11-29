@@ -33,6 +33,8 @@ use crate::create_container::{CreateContainerState, FocusedField};
 use crate::model::{self, NAV, NavItem, RowButton, Section};
 use crate::theme::{Theme, ThemePreference};
 
+use rune_core::machine::{Attempt, Seq};
+
 actions!(
     kai,
     [
@@ -121,7 +123,8 @@ pub struct Shell {
     images: Vec<kai_domain::ContainerImage>,
     show_stopped: bool,
     busy: HashSet<ContainerId>,
-    confirming: Option<(ContainerId, ContainerAction)>,
+    confirming: Option<(ContainerId, ContainerAction, Attempt)>,
+    action_seq: Seq,
     notice: Option<Notice>,
     palette: Option<CommandPalette>,
     selected_container: Option<ContainerDetails>,
@@ -179,6 +182,7 @@ impl Shell {
             show_stopped: true,
             busy: HashSet::new(),
             confirming: None,
+            action_seq: Seq::default(),
             notice: None,
             palette: None,
             selected_container: None,
@@ -562,7 +566,10 @@ impl Shell {
     pub fn press(&mut self, id: ContainerId, button: RowButton, cx: &mut Context<Self>) {
         match button {
             RowButton::CancelConfirm => self.confirming = None,
-            RowButton::Action(a) if a.is_destructive() => self.confirming = Some((id, a)),
+            RowButton::Action(a) if a.is_destructive() => {
+                let attempt = self.action_seq.next();
+                self.confirming = Some((id, a, attempt));
+            }
             RowButton::Action(a) => self.perform(id, a, false, cx),
             RowButton::Confirm(a) => {
                 self.confirming = None;
@@ -946,6 +953,7 @@ impl Shell {
             |s, cx| s.toggle_command_palette(cx),
             |s, sec, cx| s.show(sec, cx),
             |s, id, action, cx| s.perform(id, action, false, cx),
+            |s, container, cx| s.open_edit_container_modal(container, cx),
             |s, msg, cx| {
                 s.notice = Some(Notice::Done(msg.to_string()));
                 cx.notify();
@@ -959,7 +967,7 @@ impl Shell {
             let confirming_remove = self
                 .confirming
                 .as_ref()
-                .is_some_and(|(cid, act)| cid == &details.id && *act == ContainerAction::Remove);
+                .is_some_and(|(cid, act, _)| cid == &details.id && *act == ContainerAction::Remove);
             return crate::container_detail::render_container_detail(
                 theme,
                 details,
@@ -1060,8 +1068,8 @@ impl Shell {
             let confirming = self
                 .confirming
                 .as_ref()
-                .filter(|(cid, _)| cid == &c.id)
-                .map(|(_, a)| *a);
+                .filter(|(cid, _, _)| cid == &c.id)
+                .map(|(_, a, _)| *a);
             let mut actions = div().w(px(360.)).flex().gap_1();
             if busy {
                 actions = actions.child(

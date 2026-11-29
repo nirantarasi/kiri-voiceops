@@ -11,6 +11,9 @@ gpui.workspace = true
 futures.workspace = true
 kai-domain.workspace = true
 kai-application.workspace = true
+rune-core.workspace = true
+rune-motion.workspace = true
+rune-kit.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

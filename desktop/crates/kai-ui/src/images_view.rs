@@ -1,7 +1,7 @@
 //! Images view: local container image cache, pull dialog, and run shortcuts.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, ElementId, FontWeight, SharedString, div, px, rgb};
+use gpui::{AnyElement, Context, ElementId, FontWeight, SharedString, div, px, rgb};
 use kai_domain::ContainerImage;
 
 use crate::components::{Badge, Button, ButtonSize};
@@ -10,12 +10,12 @@ use crate::theme::Theme;
 pub fn render_images_view<V: 'static>(
     theme: &Theme,
     images: &[ContainerImage],
-    is_pulling: bool,
+    _is_pulling: bool,
     cx: &mut Context<V>,
     on_run_image: impl Fn(&mut V, &str, &mut Context<V>) + 'static + Copy,
     on_delete_image: impl Fn(&mut V, &str, &mut Context<V>) + 'static + Copy,
     on_open_pull_modal: impl Fn(&mut V, &mut Context<V>) + 'static + Copy,
-    on_notify: impl Fn(&mut V, &'static str, &mut Context<V>) + 'static + Copy,
+    _on_notify: impl Fn(&mut V, &'static str, &mut Context<V>) + 'static + Copy,
 ) -> AnyElement {
     if images.is_empty() {
         return div()
