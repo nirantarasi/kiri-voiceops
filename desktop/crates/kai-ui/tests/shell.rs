@@ -89,6 +89,8 @@ fn keyboard_shortcuts_switch_sections() {
         .open_window(|window, cx| Shell::new(s, QUIET, window, cx));
     window.simulate_keystrokes("secondary-2");
     window.read(|shell, _| assert_eq!(shell.section(), Section::Containers));
+    window.simulate_keystrokes("secondary-,");
+    window.read(|shell, _| assert_eq!(shell.section(), Section::Settings));
     window.simulate_keystrokes("secondary-1");
     window.read(|shell, _| assert_eq!(shell.section(), Section::Overview));
     window.simulate_keystrokes("secondary-k");
@@ -224,6 +226,10 @@ fn renders_both_sections_without_panicking() {
     window.update(|shell, _, cx| {
         shell.show(Section::Overview, cx);
         shell.toggle_command_palette(cx);
+    });
+    window.draw();
+    window.update(|shell, _, cx| {
+        shell.show(Section::Settings, cx);
     });
     window.draw();
 }

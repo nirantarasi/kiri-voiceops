@@ -46,6 +46,11 @@ impl EngineService {
         self.launcher.is_some()
     }
 
+    /// What launcher is configured, if any.
+    pub fn launcher_description(&self) -> Option<String> {
+        self.launcher.as_ref().map(|l| l.describe())
+    }
+
     /// StartEngine. Blocks until the engine answers or starting it failed.
     pub fn ensure_running(&self) -> Result<EngineStart, AppError> {
         if let Ok(info) = self.runtime.engine_info() {

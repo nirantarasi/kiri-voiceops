@@ -8,6 +8,7 @@ use kai_domain::{Container, ContainerAction};
 pub enum Section {
     Overview,
     Containers,
+    Settings,
 }
 
 impl Section {
@@ -15,6 +16,7 @@ impl Section {
         match self {
             Self::Overview => "Overview",
             Self::Containers => "Containers",
+            Self::Settings => "Settings",
         }
     }
 }
@@ -119,10 +121,7 @@ pub const NAV: &[(&str, &[NavItem])] = &[
     (
         "System",
         &[
-            NavItem::Planned {
-                label: "Settings",
-                phase: 15,
-            },
+            NavItem::Live(Section::Settings),
             NavItem::Planned {
                 label: "Extensions",
                 phase: 14,
@@ -207,7 +206,7 @@ mod tests {
 
     #[test]
     fn every_live_section_is_in_the_sidebar_once() {
-        for s in [Section::Overview, Section::Containers] {
+        for s in [Section::Overview, Section::Containers, Section::Settings] {
             let n = NAV
                 .iter()
                 .flat_map(|(_, items)| items.iter())

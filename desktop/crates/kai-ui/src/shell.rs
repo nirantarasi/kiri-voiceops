@@ -36,6 +36,7 @@ actions!(
         Refresh,
         ShowOverview,
         ShowContainers,
+        ShowSettings,
         ToggleStopped,
         ToggleCommandPalette,
         Dismiss,
@@ -53,6 +54,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-r", Refresh, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-1", ShowOverview, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-2", ShowContainers, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-3", ShowSettings, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-,", ShowSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-shift-a", ToggleStopped, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-k", ToggleCommandPalette, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", Dismiss, Some(KEY_CONTEXT)),
@@ -375,6 +378,8 @@ impl Shell {
                     self.show(Section::Overview, cx);
                 } else if dest == "nav:containers" {
                     self.show(Section::Containers, cx);
+                } else if dest == "nav:settings" {
+                    self.show(Section::Settings, cx);
                 } else {
                     let label = dest.strip_prefix("nav:").unwrap_or(&dest);
                     self.notice = Some(Notice::Done(format!("Selected {label}")));
@@ -967,6 +972,25 @@ impl Shell {
                     .child("GPUI"),
             )
     }
+
+    fn settings_view(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let engine_desc = self
+            .services
+            .engine
+            .launcher_description()
+            .unwrap_or_else(|| "~/.kiri/run/docker.sock".to_string());
+        crate::settings_view::render_settings_view(
+            theme,
+            self.theme,
+            &engine_desc,
+            self.services.engine.can_start(),
+            cx,
+            |s, pref, cx| {
+                s.theme = pref;
+                cx.notify();
+            },
+        )
+    }
 }
 
 impl Render for Shell {
@@ -975,6 +999,7 @@ impl Render for Shell {
         let content = match self.section {
             Section::Overview => self.overview(&theme, cx),
             Section::Containers => self.containers_view(&theme, cx),
+            Section::Settings => self.settings_view(&theme, cx),
         };
         let mut root = div()
             .key_context(KEY_CONTEXT)
@@ -982,6 +1007,7 @@ impl Render for Shell {
             .on_action(cx.listener(|s, _: &Refresh, _, cx| s.refresh(cx)))
             .on_action(cx.listener(|s, _: &ShowOverview, _, cx| s.show(Section::Overview, cx)))
             .on_action(cx.listener(|s, _: &ShowContainers, _, cx| s.show(Section::Containers, cx)))
+            .on_action(cx.listener(|s, _: &ShowSettings, _, cx| s.show(Section::Settings, cx)))
             .on_action(cx.listener(|s, _: &ToggleStopped, _, cx| {
                 s.show_stopped = !s.show_stopped;
                 cx.notify();

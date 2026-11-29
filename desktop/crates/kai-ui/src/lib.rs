@@ -9,12 +9,14 @@ pub mod command_palette;
 pub mod components;
 pub mod model;
 pub mod overview;
+pub mod settings_view;
 mod shell;
 pub mod theme;
 
 pub use command_palette::{CommandPalette, CommandPaletteAction};
 pub use shell::{
     ConfirmSelection, Dismiss, Notice, Refresh, SelectNext, SelectPrev, Services, Shell,
-    ShellOptions, ShowContainers, ShowOverview, ToggleCommandPalette, ToggleStopped, bind_keys,
+    ShellOptions, ShowContainers, ShowOverview, ShowSettings, ToggleCommandPalette, ToggleStopped,
+    bind_keys,
 };
 pub use theme::ThemePreference;

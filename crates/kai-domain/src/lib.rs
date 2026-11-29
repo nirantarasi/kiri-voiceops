@@ -18,6 +18,7 @@ pub mod overview;
 pub mod ports;
 pub mod quick_action;
 pub mod search;
+pub mod settings;
 
 pub use container::{
     Container, ContainerAction, ContainerId, ContainerState, InvalidContainerId, PortMapping,
@@ -34,3 +35,4 @@ pub use ports::{
 };
 pub use quick_action::QuickAction;
 pub use search::{SearchCategory, SearchItem};
+pub use settings::UserSettings;
