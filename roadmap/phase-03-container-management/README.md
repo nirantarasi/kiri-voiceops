@@ -1,98 +1,162 @@
-# Phase 03 — Container Management (Deep Lifecycle & Inspection)
+# Phase 03 — Container Management (Deep Lifecycle, Inspection & Diagnostics)
 
-**Milestone:** Production-Grade Container Operations, Inspection & Logs  
-**Status:** `[IN PROGRESS]` (Core Lifecycle Done · Inspection & Creation Pending)
+**Milestone:** Production-Grade Container Lifecycle, Health Diagnostics, Sysctl Tuning & Port Management  
+**Status:** `[IN PROGRESS]` (Core Lifecycle Done · Deep Inspection, Creation & Diagnostics In-Progress)
 
 ---
 
-## 1. Objectives & Scope
-Upgrade basic container management to production-grade: comprehensive listing with multi-field search and filters, lifecycle controls with in-place destructive confirmation, detailed tabbed container inspection view, environment variable manager, port mapping explorer, container creation modal, and live log stream viewer.
+## 1. Deep Research: Real-World Docker & Container Pain Points Solved by Kai
+
+Through analysis of the top reported issues on [docker/for-mac](https://github.com/docker/for-mac/issues), [docker-library/redis](https://github.com/docker-library/redis/issues), and developer community discussions:
+
+### Pain Point 1: Redis Kernel Parameter Warnings & Write Stalls
+- **The Issue**: Every developer running `redis:alpine` or `redis:latest` encounters three severe startup warnings:
+  1. `WARNING: The TCP backlog setting of 511 cannot be enforced because /proc/sys/net/core/somaxconn is set to the lower value of 128.`
+  2. `WARNING overcommit_memory is set to 0! Background save may fail under low memory condition.`
+  3. `WARNING you have Transparent Huge Pages (THP) support enabled in your kernel. This will create latency and memory usage issues with Redis.`
+  - When memory runs tight, Redis background snapshot (`BGSAVE`) fails with `Can't save in background: fork: Cannot allocate memory` because Linux default `vm.overcommit_memory=0` rejects the copy-on-write fork.
+- **How Kai & Kiri Resolve This**:
+  - Kiri's guest Linux microVM kernel is configured with `vm.overcommit_memory = 1`, `net.core.somaxconn = 1024`, and THP disabled by default for container namespaces.
+  - Kai's Container Creation & Inspection dialog surfaces sysctl tuning profiles (`--sysctl net.core.somaxconn=511`, `vm.overcommit_memory=1`) with one-click presets for Redis, PostgreSQL, and Elasticsearch.
+
+### Pain Point 2: Silent OOMKilled Containers (Exit Code 137)
+- **The Issue**: Developers wake up to dead containers or broken databases without understanding why. Docker Desktop reports `Exited (137)`, leaving developers to guess that 137 = 128 + 9 (SIGKILL from Linux Kernel cgroup Out-Of-Memory Killer).
+- **How Kai & Kiri Resolve This**:
+  - Kai inspects the container exit status: when `ExitCode == 137` or `OOMKilled == true`, Kai immediately tags the container with a clear red badge: **`OOMKilled (Out of Memory)`**.
+  - Displays maximum memory reached vs assigned limit and suggests increasing memory allocation.
+
+### Pain Point 3: Port Conflict Hell (`address already in use`)
+- **The Issue**: Running a container fails with `bind: address already in use` without identifying *which* process on macOS or in other containers is holding port 8080, 5432, or 6379.
+- **How Kai & Kiri Resolve This**:
+  - Kai detects port conflicts prior to container launch using host socket checks (`lsof -i :<port>`).
+  - If occupied, Kai shows a modal: *"Port 8080 is held by PID 14210 (Node.js)"* with an option to remap to the next available port (e.g. 8081) or terminate the conflicting process.
+
+### Pain Point 4: Zombie PID 1 & Signal Trapping
+- **The Issue**: Containers running scripts or Node.js as PID 1 do not forward `SIGTERM`, causing `docker stop` to hang for 10 seconds before forcefully sending `SIGKILL`, corrupting databases.
+- **How Kai & Kiri Resolve This**:
+  - Kiri includes a built-in lightweight init process (`tini` style init) enabled by default for all managed containers.
+  - Kai surfaces graceful shutdown countdowns with interactive "Force Kill Now" buttons.
 
 ---
 
 ## 2. Hexagonal Architecture Specification
 
-- **Domain (`kai-domain`)**:
+- **Domain (`kai-domain::container`)**:
   - `Container`: Core entity with `id`, `name`, `image`, `state`, `status`, `ports`, `created_unix`.
-  - `ContainerDetails`: Extended inspection model (`env_vars`, `mounts`, `labels`, `network_settings`, `restart_policy`).
-  - `ContainerStats`: Real-time utilization (`cpu_pct`, `memory_bytes`, `network_rx_tx`, `block_io`).
-  - Invariants: Guarded state transitions (e.g. running containers cannot be removed; destructive remove requires explicit confirmation).
+  - `ContainerDetails`: Detailed inspection aggregate:
+    - `env_vars: Vec<(String, String)>`
+    - `mounts: Vec<ContainerMount>` (host_path, container_path, mode, propagation)
+    - `network_settings: ContainerNetworkInfo` (IP, MAC, Gateway, Bridge, exposed ports)
+    - `cgroup_limits: ResourceLimits` (memory_limit_bytes, cpu_quota, cpu_period)
+    - `health_status: Option<HealthCheckStatus>` (Healthy, Unhealthy, Starting)
+    - `exit_analysis: Option<ExitAnalysis>` (OOMKilled, Segfault, Clean, Error)
+    - `sysctls: BTreeMap<String, String>`
+    - `raw_json: String`
+  - `PortConflict`: Value object with `port: u16`, `conflicting_process: Option<String>`.
 - **Ports (`kai-domain::ports`)**:
   - `ContainerRuntime` additions:
     - `inspect_container(id: &ContainerId) -> Result<ContainerDetails, RuntimeError>`
-    - `create_container(config: ContainerCreateRequest) -> Result<ContainerId, RuntimeError>`
-    - `stream_container_logs(id: &ContainerId) -> Result<Box<dyn Stream<Item = LogLine>>, RuntimeError>`
+    - `create_container(req: ContainerCreateRequest) -> Result<ContainerId, RuntimeError>`
+    - `stream_container_logs(id: &ContainerId, stdout: bool, stderr: bool, tail: usize) -> Result<Box<dyn Stream<Item = LogLine>>, RuntimeError>`
     - `stream_container_stats(id: &ContainerId) -> Result<Box<dyn Stream<Item = ContainerStats>>, RuntimeError>`
-- **Application (`kai-application`)**:
-  - Use Cases: `InspectContainer`, `CreateContainer`, `StreamContainerLogs`, `StreamContainerStats`, `PruneContainers`.
+    - `check_port_conflicts(ports: &[u16]) -> Result<Vec<PortConflict>, RuntimeError>`
+- **Application (`kai-application::containers`)**:
+  - Use Cases:
+    - `InspectContainer`: Fetches and parses full container configuration with OOM / error diagnosis.
+    - `CreateContainerWithTuning`: Validates port conflicts and applies sysctl optimization presets.
+    - `StreamContainerLogs`: Handles demuxed streaming logs with backpressure.
+    - `StreamContainerStats`: Real-time CPU, RAM, network RX/TX bandwidth computation.
 - **Adapters (`kai-adapter-kiri`)**:
   - Engine HTTP REST calls:
     - `GET /containers/{id}/json` (Inspect)
-    - `POST /containers/create` (Create)
-    - `GET /containers/{id}/logs?stdout=true&stderr=true&follow=true` (Logs)
-    - `GET /containers/{id}/stats?stream=true` (Stats)
+    - `POST /containers/create` (Create with sysctls, mounts, env, resource limits)
+    - `GET /containers/{id}/logs?stdout=true&stderr=true&follow=true`
+    - `GET /containers/{id}/stats?stream=true`
 - **Presentation (`kai-ui`)**:
-  - `ContainersView`: Table with sorting, filtering, and lifecycle action buttons.
-  - `ContainerDetailView`: Tabbed sub-view (Overview, Environment, Mounts, Ports, Raw JSON).
-  - `CreateContainerModal`: Image picker, port mapping inputs, environment key-value editor.
+  - `ContainersView`: Responsive table with search, status filters, bulk selection, lifecycle buttons.
+  - `ContainerDetailView`: Tabbed sub-view:
+    - `Overview & Diagnostics`: Health status, OOM detection banner, uptime, IP.
+    - `Environment`: Key-value manager with hide/reveal secret toggle and search filter.
+    - `Mounts & Storage`: Bind mounts vs named volume explorer.
+    - `Port Mappings`: Host-to-container port table with quick localhost link button.
+    - `Raw JSON`: Fast, syntax-colored JSON inspector with "Copy JSON".
+  - `CreateContainerModal`:
+    - Image selection with registry search suggestion.
+    - Port allocation with real-time conflict checking.
+    - Workload optimization presets: Redis (sysctl overcommit), PostgreSQL (fsync safe), Node.js (PID 1 init).
 
 ---
 
 ## 3. Granular Tasks & Subtasks Checklist
 
 - [x] **3.1 Core Container Lifecycle**
-  - [x] Container listing table with reactive state updates.
+  - [x] Responsive table listing all containers with reactive state updates.
   - [x] Lifecycle action buttons: `Start`, `Stop`, `Restart`, `Pause`, `Resume`.
   - [x] In-place destructive action confirmation ("Confirm remove" / "Cancel").
   - [x] Toggle filter for stopped containers (`⌘⇧A`).
   - [x] Real-time engine event polling and change streaming.
-- [ ] **3.2 Container Inspection View**
-  - [ ] Define `ContainerDetails` entity and `Mount` value objects in `kai-domain::container`.
-  - [ ] Add `inspect_container` method to `ContainerRuntime` port.
+- [ ] **3.2 Deep Container Inspection (`kai-domain`, `kai-application`, `kai-ui`)**
+  - [ ] Define `ContainerDetails`, `ContainerMount`, and `ExitAnalysis` in `kai-domain::container`.
+  - [ ] Add `inspect_container` method to `ContainerRuntime` port in `kai-domain::ports`.
   - [ ] Implement `InspectContainer` use case in `kai-application::containers`.
-  - [ ] Implement `GET /containers/{id}/json` endpoint parser in `kai-adapter-kiri`.
-  - [ ] Build `ContainerDetailView` in `kai-ui` with tabs:
-    - [ ] `Configuration`: Command, entrypoint, working directory, restart policy.
-    - [ ] `Environment`: Key-value pair explorer with search and copy buttons.
-    - [ ] `Mounts`: Volume bindings, host paths, and read-only flags.
-    - [ ] `Ports`: Container port to host port mapping table.
-    - [ ] `Raw JSON`: Syntax-highlighted JSON viewer with "Copy Raw JSON" button.
-  - [ ] Wire clicking container row/name to navigate to the detail page.
-- [ ] **3.3 Container Creation Modal Dialog**
-  - [ ] Define `ContainerCreateRequest` in `kai-domain`.
-  - [ ] Implement `CreateContainer` use case in `kai-application`.
-  - [ ] Implement `POST /containers/create` in `kai-adapter-kiri`.
-  - [ ] Build `CreateContainerModal` in `kai-ui`:
-    - [ ] Image name input with validation.
-    - [ ] Container name input (auto-generated placeholder if empty).
-    - [ ] Host:Container port mapping rows (`+ Add Port`).
-    - [ ] Environment variable key:value editor (`+ Add Env`).
-    - [ ] "Create & Start" primary action button.
-- [ ] **3.4 Live Logs Streaming Viewer**
-  - [ ] Add streaming log port in `kai-domain`.
-  - [ ] Implement chunked stdout/stderr demuxing in `kai-adapter-kiri`.
-  - [ ] Build virtualized `ContainerLogsView` in `kai-ui` with auto-scroll and pause toggle.
+  - [ ] Implement `GET /containers/{id}/json` parser in `kai-adapter-kiri`.
+  - [ ] Build `ContainerDetailView` in `kai-ui`:
+    - [ ] Diagnostics banner detecting Exit 137 (OOMKilled) with recovery guidance.
+    - [ ] `Configuration` tab: Working dir, command, entrypoint, restart policy.
+    - [ ] `Environment` tab: Key-value table with search, copy, and secret masking.
+    - [ ] `Mounts` tab: Host path, container destination, read/write permissions.
+    - [ ] `Ports` tab: Port bindings with clickable `http://localhost:<port>` links.
+    - [ ] `Raw JSON` tab: JSON tree viewer with instant clipboard copy.
+  - [ ] Wire clicking container name or row to navigate to `ContainerDetailView`.
+- [ ] **3.3 Production Container Creation Dialog (`kai-ui`)**
+  - [ ] Define `ContainerCreateRequest` in `kai-domain` with sysctls, env, ports, mounts.
+  - [ ] Implement port conflict detector verifying host ports are free before launch.
+  - [ ] Build `CreateContainerModal`:
+    - [ ] Image name autocomplete input.
+    - [ ] Host:Container port mapping rows with `+ Add Port`.
+    - [ ] Environment variable key:value editor with `.env` file import parser.
+    - [ ] One-click Tuning Presets:
+      - [ ] **Redis**: `--sysctl vm.overcommit_memory=1 --sysctl net.core.somaxconn=511`
+      - [ ] **Postgres**: Shared memory limit tuning (`--shm-size=256mb`)
+      - [ ] **Node/Python**: Init process flag (`--init`) to eliminate zombie PIDs.
+- [ ] **3.4 Live Logs Streaming Viewer (`kai-ui::logs`)**
+  - [ ] Implement demuxed stdout/stderr log stream in `kai-adapter-kiri`.
+  - [ ] Virtualized scrollable log console with search filter and timestamp toggle.
+  - [ ] Auto-scroll lock toggle (scrolls to bottom on new lines unless user scrolls up).
 - [ ] **3.5 Real-Time Container Stats Meter**
-  - [ ] Implement container CPU/Memory streaming endpoint.
-  - [ ] Render live CPU% and RAM usage gauges on the container detail header.
+  - [ ] Implement `GET /containers/{id}/stats?stream=true` streaming parser.
+  - [ ] Real-time CPU% gauge and RAM usage dial in the container detail header.
+- [ ] **3.6 Testkit & Automated Verification**
+  - [ ] Add `FakeContainerRuntime::with_details` in `kai-testkit`.
+  - [ ] Unit tests for Exit 137 OOM detection and port conflict checks.
+  - [ ] Headless GPUI test verifying navigation from container list to detail tabs.
 
 ---
 
 ## 4. AI Guidance & Implementation Prompt
 
 ```markdown
-### Goal: Implement Container Inspection Detail View (Phase 3)
+### Goal: Implement Container Inspection Detail View & Diagnostics (Phase 3)
+Work across `crates/kai-domain`, `crates/kai-application`, `crates/kai-adapter-kiri`, and `desktop/crates/kai-ui`.
+
+Requirements:
 1. Domain:
-   - In `crates/kai-domain/src/container.rs`, define `ContainerDetails` struct with `env: Vec<String>`, `mounts: Vec<MountPoint>`, and `raw_json: String`.
+   - In `crates/kai-domain/src/container.rs`, define `ContainerDetails` with:
+     `env: Vec<(String, String)>`, `mounts: Vec<MountInfo>`, `exit_analysis: Option<ExitAnalysis>`,
+     `ports: Vec<PortMapping>`, `raw_json: String`.
+   - Implement `ExitAnalysis::from_exit_code(code: i64, oom_killed: bool)` detecting OOMKilled (Exit 137).
    - Add `fn inspect_container(&self, id: &ContainerId) -> Result<ContainerDetails, RuntimeError>` to `ContainerRuntime` in `ports.rs`.
 2. Application:
-   - In `crates/kai-application/src/containers.rs`, implement `InspectContainer` use case.
+   - Implement `InspectContainer` use case in `crates/kai-application/src/containers.rs`.
 3. Adapter:
-   - In `crates/kai-adapter-kiri/src/lib.rs`, call `GET /containers/{id}/json` and parse inspect response.
+   - In `crates/kai-adapter-kiri/src/lib.rs`, call `GET /containers/{id}/json` and deserialize container inspection JSON.
 4. UI:
-   - In `desktop/crates/kai-ui/src/container_detail.rs`, build tabbed detail view.
-   - Wire container name click in `containers_view` to route to `ContainerDetail`.
-5. Run tests:
+   - Create `desktop/crates/kai-ui/src/container_detail.rs`.
+   - Render tabbed navigation: [Overview & Diagnostics], [Environment], [Mounts], [Ports], [Raw JSON].
+   - If OOMKilled is detected, display a prominent red alert banner explaining Exit 137.
+   - Wire row click on container in `shell.rs` to open `ContainerDetailView`.
+5. Tests & Verification:
+   cargo test -p kai-domain --lib container
    cargo test -p kai-application --lib containers
    cargo test --manifest-path desktop/Cargo.toml
 ```
