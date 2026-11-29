@@ -10,6 +10,8 @@ pub mod activity;
 pub mod containers;
 pub mod engine;
 mod error;
+pub mod overview;
+pub mod search;
 
 pub use activity::ActivityFeed;
 pub use containers::{
@@ -18,3 +20,5 @@ pub use containers::{
 };
 pub use engine::{EngineService, EngineStart};
 pub use error::AppError;
+pub use overview::OverviewService;
+pub use search::SearchService;

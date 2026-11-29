@@ -14,7 +14,10 @@
 pub mod container;
 pub mod engine;
 pub mod event;
+pub mod overview;
 pub mod ports;
+pub mod quick_action;
+pub mod search;
 
 pub use container::{
     Container, ContainerAction, ContainerId, ContainerState, InvalidContainerId, PortMapping,
@@ -22,6 +25,12 @@ pub use container::{
 };
 pub use engine::{EngineEvent, EngineInfo};
 pub use event::DomainEvent;
+pub use overview::{
+    AiSessionSummary, ContainerStatsSummary, ImageSummary, ModuleStatus, NetworkSummary,
+    OverviewSnapshot, ResourceMetrics,
+};
 pub use ports::{
     Clock, ContainerRuntime, EngineEventSource, EngineLauncher, EventPublisher, RuntimeError,
 };
+pub use quick_action::QuickAction;
+pub use search::{SearchCategory, SearchItem};

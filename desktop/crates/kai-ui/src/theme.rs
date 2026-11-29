@@ -21,24 +21,26 @@ pub struct Theme {
     pub warn: u32,
     pub danger: u32,
     pub danger_text: u32,
+    pub info: u32,
 }
 
 impl Theme {
     pub const DARK: Theme = Theme {
-        bg: 0x15171c,
-        sidebar: 0x101216,
-        surface: 0x1d2027,
-        surface_hover: 0x262a33,
-        border: 0x2c303a,
+        bg: 0x0f1117,
+        sidebar: 0x0b0d12,
+        surface: 0x161922,
+        surface_hover: 0x202431,
+        border: 0x262b3a,
         text: 0xe6e8ee,
         muted: 0x9aa1b1,
         faint: 0x5c6372,
-        accent: 0x4c8dff,
+        accent: 0x8b5cf6, // Purple primary accent (Linear/Raycast aesthetic)
         accent_text: 0xffffff,
         ok: 0x3fb950,
         warn: 0xd29922,
         danger: 0xf85149,
         danger_text: 0xffffff,
+        info: 0x38bdf8, // Sky blue for network & resource stats
     };
 
     pub const LIGHT: Theme = Theme {
@@ -50,12 +52,13 @@ impl Theme {
         text: 0x1b1f27,
         muted: 0x5b6271,
         faint: 0x9aa1b1,
-        accent: 0x1f6feb,
+        accent: 0x7c3aed, // Purple accent
         accent_text: 0xffffff,
         ok: 0x1a7f37,
         warn: 0x9a6700,
         danger: 0xcf222e,
         danger_text: 0xffffff,
+        info: 0x0284c7, // Blue for network & resource stats
     };
 
     pub fn for_appearance(appearance: WindowAppearance) -> Theme {
