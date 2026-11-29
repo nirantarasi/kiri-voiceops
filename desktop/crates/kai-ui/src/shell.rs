@@ -23,6 +23,7 @@ use kai_application::{
 };
 use kai_domain::{Container, ContainerAction, ContainerId, ContainerState};
 
+use crate::components::{Button, ButtonSize, ButtonVariant, Card, status_dot};
 use crate::model::{self, NAV, NavItem, RowButton, Section};
 use crate::theme::{Theme, ThemePreference};
 
@@ -353,30 +354,14 @@ fn id(parts: &[&str]) -> ElementId {
 }
 
 fn button(theme: &Theme, key: ElementId, label: &'static str, danger: bool) -> Stateful<Div> {
-    let (bg, fg) = if danger {
-        (Theme::color(theme.danger), theme.danger_text)
-    } else {
-        (Theme::tint(theme.accent, 0), theme.text)
-    };
-    div()
-        .id(key)
-        .px_2()
-        .py(px(3.))
-        .rounded_md()
-        .border_1()
-        .border_color(rgb(if danger { theme.danger } else { theme.border }))
-        .bg(bg)
-        .text_color(rgb(fg))
-        .text_xs()
-        .cursor_pointer()
-        .hover(|s| {
-            s.bg(rgb(if danger {
-                theme.danger
-            } else {
-                theme.surface_hover
-            }))
+    Button::new(key, label)
+        .variant(if danger {
+            ButtonVariant::Danger
+        } else {
+            ButtonVariant::Secondary
         })
-        .child(label)
+        .size(ButtonSize::Sm)
+        .render(theme)
 }
 
 fn state_colour(theme: &Theme, state: &ContainerState) -> u32 {
@@ -575,22 +560,7 @@ impl Shell {
     }
 
     fn card(theme: &Theme, title: &'static str) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_4()
-            .rounded_lg()
-            .border_1()
-            .border_color(rgb(theme.border))
-            .bg(rgb(theme.surface))
-            .child(
-                div()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme.muted))
-                    .child(title.to_uppercase()),
-            )
+        Card::with_title(title).render(theme)
     }
 
     fn overview(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -833,7 +803,7 @@ impl Shell {
                                     .flex()
                                     .items_center()
                                     .gap_1()
-                                    .child(div().size(px(7.)).rounded_full().bg(rgb(colour)))
+                                    .child(status_dot(colour))
                                     .child(
                                         div()
                                             .text_color(rgb(colour))
@@ -890,7 +860,7 @@ impl Shell {
             .bg(rgb(theme.sidebar))
             .text_xs()
             .text_color(rgb(theme.muted))
-            .child(div().size(px(7.)).rounded_full().bg(rgb(colour)))
+            .child(status_dot(colour))
             .child(text)
     }
 }

@@ -45,27 +45,27 @@ pub const NAV: &[(&str, &[NavItem])] = &[
         &[
             NavItem::Planned {
                 label: "Agents",
-                phase: 4,
+                phase: 8,
             },
             NavItem::Planned {
                 label: "Agent Sessions",
-                phase: 4,
+                phase: 8,
             },
             NavItem::Planned {
                 label: "Workflows",
-                phase: 7,
+                phase: 10,
             },
             NavItem::Planned {
                 label: "MCP Servers",
-                phase: 5,
+                phase: 9,
             },
             NavItem::Planned {
                 label: "Models",
-                phase: 4,
+                phase: 8,
             },
             NavItem::Planned {
                 label: "Tools",
-                phase: 5,
+                phase: 8,
             },
         ],
     ),
@@ -75,23 +75,23 @@ pub const NAV: &[(&str, &[NavItem])] = &[
             NavItem::Live(Section::Containers),
             NavItem::Planned {
                 label: "Images",
-                phase: 2,
+                phase: 4,
             },
             NavItem::Planned {
                 label: "Volumes",
-                phase: 2,
+                phase: 5,
             },
             NavItem::Planned {
                 label: "Networks",
-                phase: 2,
+                phase: 5,
             },
             NavItem::Planned {
                 label: "Kubernetes",
-                phase: 2,
+                phase: 12,
             },
             NavItem::Planned {
                 label: "Machines",
-                phase: 2,
+                phase: 6,
             },
         ],
     ),
@@ -100,19 +100,19 @@ pub const NAV: &[(&str, &[NavItem])] = &[
         &[
             NavItem::Planned {
                 label: "Terminal",
-                phase: 2,
+                phase: 7,
             },
             NavItem::Planned {
                 label: "Logs",
-                phase: 2,
+                phase: 7,
             },
             NavItem::Planned {
                 label: "Traces",
-                phase: 8,
+                phase: 11,
             },
             NavItem::Planned {
                 label: "Metrics",
-                phase: 8,
+                phase: 11,
             },
         ],
     ),
@@ -121,15 +121,15 @@ pub const NAV: &[(&str, &[NavItem])] = &[
         &[
             NavItem::Planned {
                 label: "Settings",
-                phase: 2,
+                phase: 15,
             },
             NavItem::Planned {
                 label: "Extensions",
-                phase: 9,
+                phase: 14,
             },
             NavItem::Planned {
                 label: "Security",
-                phase: 6,
+                phase: 13,
             },
         ],
     ),
