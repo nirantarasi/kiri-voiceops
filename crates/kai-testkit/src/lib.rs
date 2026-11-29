@@ -16,8 +16,9 @@ use std::time::SystemTime;
 use std::sync::Arc;
 
 use kai_domain::{
-    Clock, Container, ContainerAction, ContainerId, ContainerRuntime, ContainerState, DomainEvent,
-    EngineEvent, EngineEventSource, EngineInfo, EngineLauncher, EventPublisher, RuntimeError,
+    Clock, Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
+    ContainerMount, ContainerRuntime, ContainerState, DomainEvent, EngineEvent, EngineEventSource,
+    EngineInfo, EngineLauncher, EventPublisher, ExitDiagnostics, RuntimeError,
 };
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -156,6 +157,73 @@ impl ContainerRuntime for FakeRuntime {
         c.status = next.label().to_owned();
         c.state = next;
         Ok(())
+    }
+
+    fn inspect_container(&self, id: &ContainerId) -> Result<ContainerDetails, RuntimeError> {
+        let s = lock(&self.state);
+        Self::reachable(&s)?;
+        let c = s
+            .containers
+            .iter()
+            .find(|c| &c.id == id || c.name == id.as_str())
+            .ok_or_else(|| RuntimeError::NotFound(format!("No such container: {id}")))?;
+        Ok(ContainerDetails {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            image: c.image.clone(),
+            state: c.state.clone(),
+            status: c.status.clone(),
+            command: "nginx -g 'daemon off;'".into(),
+            entrypoint: Some("/docker-entrypoint.sh".into()),
+            working_dir: Some("/app".into()),
+            env_vars: vec![
+                (
+                    "PATH".into(),
+                    "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into(),
+                ),
+                ("NGINX_VERSION".into(), "1.27.0".into()),
+            ],
+            mounts: vec![ContainerMount {
+                mount_type: "volume".into(),
+                source: "/var/lib/docker/volumes/html/_data".into(),
+                destination: "/usr/share/nginx/html".into(),
+                mode: "rw".into(),
+                rw: true,
+            }],
+            ports: c.ports.clone(),
+            ip_address: Some("172.17.0.2".into()),
+            restart_policy: "unless-stopped".into(),
+            exit_diagnostics: if c.state == ContainerState::Exited {
+                Some(ExitDiagnostics {
+                    exit_code: 0,
+                    oom_killed: false,
+                    error_message: None,
+                })
+            } else {
+                None
+            },
+            created_at: "2026-11-28T12:00:00Z".into(),
+            raw_json: format!(r#"{{"Id": "{}", "Name": "/{}"}}"#, c.id.as_str(), c.name),
+        })
+    }
+
+    fn create_container(&self, req: &ContainerCreateRequest) -> Result<ContainerId, RuntimeError> {
+        let mut s = lock(&self.state);
+        Self::reachable(&s)?;
+        let name = req.name.clone().unwrap_or_else(|| "new-container".into());
+        let id_str = format!("cont_{}", s.containers.len() + 1);
+        let id = ContainerId::new(id_str).unwrap();
+        s.containers.push(Container {
+            id: id.clone(),
+            name,
+            image: req.image.clone(),
+            state: ContainerState::Created,
+            status: "Created".into(),
+            ports: Vec::new(),
+            created_unix: 1732800000,
+            compose_project: None,
+        });
+        Ok(id)
     }
 }
 

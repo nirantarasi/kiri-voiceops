@@ -16,7 +16,9 @@ use std::fmt;
 use std::ops::ControlFlow;
 use std::time::SystemTime;
 
-use crate::container::{Container, ContainerAction, ContainerId};
+use crate::container::{
+    Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
+};
 use crate::engine::{EngineEvent, EngineInfo};
 use crate::event::DomainEvent;
 
@@ -63,6 +65,12 @@ pub trait ContainerRuntime: Send + Sync {
     /// requested state (Docker's 304) is success. `Remove` never forces:
     /// the application only asks for it when the state allows it.
     fn perform(&self, id: &ContainerId, action: ContainerAction) -> Result<(), RuntimeError>;
+
+    /// Full inspection details of a container.
+    fn inspect_container(&self, id: &ContainerId) -> Result<ContainerDetails, RuntimeError>;
+
+    /// Creates a container and returns its allocated ID.
+    fn create_container(&self, req: &ContainerCreateRequest) -> Result<ContainerId, RuntimeError>;
 }
 
 /// The engine's stream of things happening.

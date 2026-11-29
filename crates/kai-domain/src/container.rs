@@ -276,6 +276,76 @@ impl fmt::Display for ActionNotAllowed {
 
 impl std::error::Error for ActionNotAllowed {}
 
+/// A mount or volume binding inside a container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContainerMount {
+    pub mount_type: String, // "bind", "volume"
+    pub source: String,
+    pub destination: String,
+    pub mode: String, // "ro", "rw"
+    pub rw: bool,
+}
+
+/// Analysis of container termination for diagnostics.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExitDiagnostics {
+    pub exit_code: i64,
+    pub oom_killed: bool,
+    pub error_message: Option<String>,
+}
+
+impl ExitDiagnostics {
+    pub fn is_oom_killed(&self) -> bool {
+        self.oom_killed || self.exit_code == 137
+    }
+
+    pub fn explanation(&self) -> &'static str {
+        if self.is_oom_killed() {
+            "Killed by Linux Kernel Out-Of-Memory (OOM) killer. The container exceeded its memory limit."
+        } else if self.exit_code == 0 {
+            "Clean exit (Exit Code 0)."
+        } else if self.exit_code == 143 {
+            "Terminated gracefully by SIGTERM (Exit Code 143)."
+        } else if self.exit_code == 1 {
+            "Application error or unhandled exception (Exit Code 1)."
+        } else {
+            "Container exited with a non-zero exit code."
+        }
+    }
+}
+
+/// Full inspection aggregate of a container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContainerDetails {
+    pub id: ContainerId,
+    pub name: String,
+    pub image: String,
+    pub state: ContainerState,
+    pub status: String,
+    pub command: String,
+    pub entrypoint: Option<String>,
+    pub working_dir: Option<String>,
+    pub env_vars: Vec<(String, String)>,
+    pub mounts: Vec<ContainerMount>,
+    pub ports: Vec<PortMapping>,
+    pub ip_address: Option<String>,
+    pub restart_policy: String,
+    pub exit_diagnostics: Option<ExitDiagnostics>,
+    pub created_at: String,
+    pub raw_json: String,
+}
+
+/// Parameters for creating a new container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContainerCreateRequest {
+    pub image: String,
+    pub name: Option<String>,
+    pub port_mappings: Vec<(u16, u16)>, // (host_port, container_port)
+    pub env_vars: Vec<(String, String)>,
+    pub sysctls: Vec<(String, String)>,
+    pub init: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

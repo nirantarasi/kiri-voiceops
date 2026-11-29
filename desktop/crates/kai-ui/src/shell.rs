@@ -22,11 +22,14 @@ use kai_application::{
     EngineStart, EngineStatus, ListContainers,
 };
 use kai_domain::{
-    Container, ContainerAction, ContainerId, ContainerState, ContainerStatsSummary, SearchCategory,
+    Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
+    ContainerState, ContainerStatsSummary, SearchCategory,
 };
 
 use crate::command_palette::{CommandPalette, CommandPaletteAction};
 use crate::components::{Button, ButtonSize, ButtonVariant, status_dot};
+use crate::container_detail::DetailTab;
+use crate::create_container::CreateContainerState;
 use crate::model::{self, NAV, NavItem, RowButton, Section};
 use crate::theme::{Theme, ThemePreference};
 
@@ -118,6 +121,9 @@ pub struct Shell {
     confirming: Option<(ContainerId, ContainerAction)>,
     notice: Option<Notice>,
     palette: Option<CommandPalette>,
+    selected_container: Option<ContainerDetails>,
+    active_detail_tab: DetailTab,
+    create_modal: Option<CreateContainerState>,
     refreshing: Option<Task<()>>,
     refresh_again: bool,
     /// Kai is starting the engine it ships with.
@@ -171,6 +177,9 @@ impl Shell {
             confirming: None,
             notice: None,
             palette: None,
+            selected_container: None,
+            active_detail_tab: DetailTab::Overview,
+            create_modal: None,
             refreshing: None,
             refresh_again: false,
             starting_engine: false,
@@ -329,6 +338,67 @@ impl Shell {
 
     pub fn is_command_palette_open(&self) -> bool {
         self.palette.is_some()
+    }
+
+    pub fn inspect_container_by_id(&mut self, id: ContainerId, cx: &mut Context<Self>) {
+        let service = self.services.containers.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { service.inspect_container(&id) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(details) => {
+                        s.selected_container = Some(details);
+                        s.active_detail_tab = DetailTab::Overview;
+                        s.show(Section::Containers, cx);
+                    }
+                    Err(e) => {
+                        s.notice = Some(Notice::Failed(e.to_string()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn back_to_container_list(&mut self, cx: &mut Context<Self>) {
+        self.selected_container = None;
+        cx.notify();
+    }
+
+    pub fn open_create_modal(&mut self, cx: &mut Context<Self>) {
+        self.create_modal = Some(CreateContainerState::default());
+        cx.notify();
+    }
+
+    pub fn close_create_modal(&mut self, cx: &mut Context<Self>) {
+        self.create_modal = None;
+        cx.notify();
+    }
+
+    pub fn submit_create_container(&mut self, req: ContainerCreateRequest, cx: &mut Context<Self>) {
+        let service = self.services.containers.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { service.create_container(&req) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.create_modal = None;
+                match res {
+                    Ok(id) => {
+                        s.notice = Some(Notice::Done(format!("Created container {}", id.short())));
+                        s.refresh(cx);
+                    }
+                    Err(e) => {
+                        s.notice = Some(Notice::Failed(format!("Failed to create container: {e}")));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn toggle_command_palette(&mut self, cx: &mut Context<Self>) {
@@ -582,6 +652,13 @@ impl Shell {
             );
         }
         if self.section == Section::Containers {
+            right = right.child(
+                button(theme, "new-container-btn".into(), "+ New Container", false).on_click(
+                    cx.listener(|s, _, _, cx| {
+                        s.open_create_modal(cx);
+                    }),
+                ),
+            );
             let label = if self.show_stopped {
                 "Hide stopped"
             } else {
@@ -748,6 +825,37 @@ impl Shell {
     }
 
     fn containers_view(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(details) = &self.selected_container {
+            let busy = self.busy.contains(&details.id);
+            let confirming_remove = self
+                .confirming
+                .as_ref()
+                .is_some_and(|(cid, act)| cid == &details.id && *act == ContainerAction::Remove);
+            return crate::container_detail::render_container_detail(
+                theme,
+                details,
+                self.active_detail_tab,
+                busy,
+                confirming_remove,
+                cx,
+                |s, cx| s.back_to_container_list(cx),
+                |s, tab, cx| {
+                    s.active_detail_tab = tab;
+                    cx.notify();
+                },
+                |s, id, act, cx| s.perform(id, act, false, cx),
+                |s, id, cx| s.perform(id, ContainerAction::Remove, true, cx),
+                |s, cx| {
+                    s.confirming = None;
+                    cx.notify();
+                },
+                |s, msg, cx| {
+                    s.notice = Some(Notice::Done(msg.to_string()));
+                    cx.notify();
+                },
+            );
+        }
+
         let visible: Vec<&Container> = self
             .list
             .containers
@@ -858,9 +966,16 @@ impl Shell {
                             .flex_col()
                             .child(
                                 div()
+                                    .id(id(&["inspect-name", c.id.as_str()]))
                                     .text_color(rgb(theme.text))
                                     .font_weight(FontWeight::MEDIUM)
+                                    .cursor_pointer()
+                                    .hover(|s| s.text_color(rgb(theme.accent)).underline())
                                     .truncate()
+                                    .on_click(cx.listener({
+                                        let cid = c.id.clone();
+                                        move |s, _, _, cx| s.inspect_container_by_id(cid.clone(), cx)
+                                    }))
                                     .child(c.name.clone()),
                             )
                             .child(
@@ -1016,8 +1131,14 @@ impl Render for Shell {
                 s.toggle_command_palette(cx);
             }))
             .on_action(cx.listener(|s, _: &Dismiss, _, cx| {
-                if s.palette.is_some() {
+                if s.create_modal.is_some() {
+                    s.create_modal = None;
+                    cx.notify();
+                } else if s.palette.is_some() {
                     s.palette = None;
+                    cx.notify();
+                } else if s.selected_container.is_some() {
+                    s.selected_container = None;
                     cx.notify();
                 } else if s.confirming.is_some() {
                     s.confirming = None;
@@ -1064,6 +1185,22 @@ impl Render for Shell {
             root = root.child(palette.render(&theme, cx, |shell, action, cx| {
                 shell.handle_palette_action(action, cx);
             }));
+        }
+
+        if let Some(create_state) = &self.create_modal {
+            root = root.child(crate::create_container::render_create_container_modal(
+                &theme,
+                create_state,
+                cx,
+                |shell, req, cx| shell.submit_create_container(req, cx),
+                |shell, cx| shell.close_create_modal(cx),
+                |shell, preset, cx| {
+                    if let Some(st) = &mut shell.create_modal {
+                        st.preset = preset;
+                        cx.notify();
+                    }
+                },
+            ));
         }
 
         root

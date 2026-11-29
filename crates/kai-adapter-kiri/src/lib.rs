@@ -30,8 +30,8 @@ mod unix {
     use std::path::{Path, PathBuf};
 
     use kai_domain::{
-        Container, ContainerAction, ContainerId, ContainerRuntime, EngineEvent, EngineEventSource,
-        EngineInfo, RuntimeError,
+        Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
+        ContainerRuntime, EngineEvent, EngineEventSource, EngineInfo, RuntimeError,
     };
 
     use crate::http::{self, Response};
@@ -152,6 +152,80 @@ mod unix {
             } else {
                 Self::ok(r).map(|_| ())
             }
+        }
+
+        fn inspect_container(&self, id: &ContainerId) -> Result<ContainerDetails, RuntimeError> {
+            let res = Self::ok(self.call("GET", &format!("/containers/{id}/json"))?)?;
+            mapping::container_details(&res.json())
+        }
+
+        fn create_container(&self, req: &ContainerCreateRequest) -> Result<ContainerId, RuntimeError> {
+            let mut body_map = serde_json::Map::new();
+            body_map.insert("Image".into(), serde_json::Value::String(req.image.clone()));
+
+            let env_vec: Vec<serde_json::Value> = req
+                .env_vars
+                .iter()
+                .map(|(k, v)| serde_json::Value::String(format!("{k}={v}")))
+                .collect();
+            body_map.insert("Env".into(), serde_json::Value::Array(env_vec));
+
+            let mut host_config = serde_json::Map::new();
+            if req.init {
+                host_config.insert("Init".into(), serde_json::Value::Bool(true));
+            }
+            if !req.sysctls.is_empty() {
+                let mut sysctl_map = serde_json::Map::new();
+                for (k, v) in &req.sysctls {
+                    sysctl_map.insert(k.clone(), serde_json::Value::String(v.clone()));
+                }
+                host_config.insert("Sysctls".into(), serde_json::Value::Object(sysctl_map));
+            }
+
+            if !req.port_mappings.is_empty() {
+                let mut port_bindings = serde_json::Map::new();
+                for (host_port, container_port) in &req.port_mappings {
+                    let container_key = format!("{container_port}/tcp");
+                    let mut host_port_binding = serde_json::Map::new();
+                    host_port_binding.insert(
+                        "HostPort".into(),
+                        serde_json::Value::String(host_port.to_string()),
+                    );
+                    port_bindings.insert(
+                        container_key,
+                        serde_json::Value::Array(vec![serde_json::Value::Object(
+                            host_port_binding,
+                        )]),
+                    );
+                }
+                host_config.insert("PortBindings".into(), serde_json::Value::Object(port_bindings));
+            }
+
+            body_map.insert("HostConfig".into(), serde_json::Value::Object(host_config));
+
+            let path = if let Some(name) = &req.name {
+                format!("/containers/create?name={name}")
+            } else {
+                "/containers/create".to_string()
+            };
+
+            let body_bytes = serde_json::to_vec(&serde_json::Value::Object(body_map))
+                .map_err(|e| RuntimeError::Engine(e.to_string()))?;
+
+            let resp = http::request_with_body(
+                &self.socket,
+                "POST",
+                &path,
+                "application/json",
+                &body_bytes,
+            )
+            .map_err(|e| self.io_error(e))?;
+
+            let res_json = Self::ok(resp)?.json();
+            let id_str = res_json["Id"]
+                .as_str()
+                .ok_or_else(|| RuntimeError::Engine("create container response missing Id".into()))?;
+            ContainerId::new(id_str).map_err(|e| RuntimeError::Engine(e.to_string()))
         }
     }
 

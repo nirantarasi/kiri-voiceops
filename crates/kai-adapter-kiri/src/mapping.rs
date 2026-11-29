@@ -1,8 +1,8 @@
 //! Docker Engine API JSON → domain types. Pure functions, tested on their own.
 
 use kai_domain::{
-    Container, ContainerId, ContainerState, EngineEvent, EngineInfo, PortMapping, Protocol,
-    RuntimeError,
+    Container, ContainerDetails, ContainerId, ContainerMount, ContainerState, EngineEvent,
+    EngineInfo, ExitDiagnostics, PortMapping, Protocol, RuntimeError,
 };
 use serde_json::Value;
 
@@ -78,6 +78,95 @@ pub fn containers(v: &Value) -> Result<Vec<Container>, RuntimeError> {
         .iter()
         .map(container)
         .collect()
+}
+
+/// One entry of `GET /containers/{id}/json`.
+pub fn container_details(v: &Value) -> Result<ContainerDetails, RuntimeError> {
+    let id_str = text(&v["Id"]);
+    let id = ContainerId::new(id_str)
+        .map_err(|e| RuntimeError::Engine(format!("engine inspected container with {e}")))?;
+    let name = text(&v["Name"]).trim_start_matches('/').to_owned();
+    let image = text(&v["Config"]["Image"]);
+    let state_str = v["State"]["Status"].as_str().unwrap_or("");
+    let state = ContainerState::parse(state_str);
+    let status = format!("{} (exit {})", state.label(), v["State"]["ExitCode"].as_i64().unwrap_or(0));
+
+    let command = if let Some(cmd) = v["Config"]["Cmd"].as_array() {
+        cmd.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")
+    } else {
+        text(&v["Path"])
+    };
+
+    let entrypoint = v["Config"]["Entrypoint"].as_array().map(|arr| {
+        arr.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")
+    });
+
+    let working_dir = v["Config"]["WorkingDir"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+
+    let mut env_vars = Vec::new();
+    if let Some(envs) = v["Config"]["Env"].as_array() {
+        for env in envs {
+            if let Some(s) = env.as_str() {
+                if let Some((k, val)) = s.split_once('=') {
+                    env_vars.push((k.to_owned(), val.to_owned()));
+                } else {
+                    env_vars.push((s.to_owned(), String::new()));
+                }
+            }
+        }
+    }
+
+    let mut mounts = Vec::new();
+    if let Some(mount_arr) = v["Mounts"].as_array() {
+        for m in mount_arr {
+            mounts.push(ContainerMount {
+                mount_type: text(&m["Type"]),
+                source: text(&m["Source"]),
+                destination: text(&m["Destination"]),
+                mode: text(&m["Mode"]),
+                rw: m["RW"].as_bool().unwrap_or(true),
+            });
+        }
+    }
+
+    let ip_address = v["NetworkSettings"]["IPAddress"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let restart_policy = v["HostConfig"]["RestartPolicy"]["Name"].as_str().unwrap_or("no").to_owned();
+
+    let exit_code = v["State"]["ExitCode"].as_i64().unwrap_or(0);
+    let oom_killed = v["State"]["OOMKilled"].as_bool().unwrap_or(false);
+    let error_msg = v["State"]["Error"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+
+    let exit_diagnostics = if state == ContainerState::Exited || oom_killed || exit_code != 0 {
+        Some(ExitDiagnostics {
+            exit_code,
+            oom_killed,
+            error_message: error_msg,
+        })
+    } else {
+        None
+    };
+
+    let created_at = text(&v["Created"]);
+    let raw_json = serde_json::to_string_pretty(v).unwrap_or_else(|_| v.to_string());
+
+    Ok(ContainerDetails {
+        id,
+        name,
+        image,
+        state,
+        status,
+        command,
+        entrypoint,
+        working_dir,
+        env_vars,
+        mounts,
+        ports: Vec::new(),
+        ip_address,
+        restart_policy,
+        exit_diagnostics,
+        created_at,
+        raw_json,
+    })
 }
 
 /// `GET /version`. Kiri reports its own version as `KiriVersion`; older Kiri

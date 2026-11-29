@@ -146,6 +146,49 @@ pub fn request(socket: &Path, method: &str, path: &str) -> io::Result<Response> 
     Ok(Response { status, body })
 }
 
+/// One request with a body payload; the whole response body is read.
+pub fn request_with_body(
+    socket: &Path,
+    method: &str,
+    path: &str,
+    content_type: &str,
+    body_bytes: &[u8],
+) -> io::Result<Response> {
+    let mut s = connect(socket, Some(REQUEST_TIMEOUT))?;
+    write!(
+        s,
+        "{method} {path} HTTP/1.1\r\nHost: kiri\r\nConnection: close\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\r\n",
+        body_bytes.len()
+    )?;
+    s.write_all(body_bytes)?;
+    let mut r = BufReader::new(s);
+    let (status, len, chunked) = head(&mut r)?;
+    let mut body = Vec::new();
+    if status == 204 || status == 304 || method == "HEAD" {
+        return Ok(Response { status, body });
+    }
+    if chunked {
+        while let Some(c) = chunk(&mut r)? {
+            if body.len() + c.len() > MAX_BODY {
+                return Err(bad("response too large"));
+            }
+            body.extend_from_slice(&c);
+        }
+    } else if let Some(n) = len {
+        if n > MAX_BODY {
+            return Err(bad("response too large"));
+        }
+        body.resize(n, 0);
+        r.read_exact(&mut body)?;
+    } else {
+        r.take(MAX_BODY as u64 + 1).read_to_end(&mut body)?;
+        if body.len() > MAX_BODY {
+            return Err(bad("response too large"));
+        }
+    }
+    Ok(Response { status, body })
+}
+
 /// A GET whose chunked answer is newline-delimited JSON arriving over time
 /// (`/events`). Calls `on_line` per complete line until it breaks or the
 /// stream ends. A non-200 answer is returned as a `Response` instead.

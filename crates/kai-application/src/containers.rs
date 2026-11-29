@@ -5,8 +5,9 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use kai_domain::{
-    Clock, Container, ContainerAction, ContainerId, ContainerRuntime, ContainerState, DomainEvent,
-    EngineEvent, EngineEventSource, EngineInfo, EventPublisher, RuntimeError,
+    Clock, Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
+    ContainerRuntime, ContainerState, DomainEvent, EngineEvent, EngineEventSource, EngineInfo,
+    EventPublisher, RuntimeError,
 };
 
 use crate::AppError;
@@ -178,6 +179,19 @@ impl ContainerService {
                 })
             })
             .map_err(AppError::Runtime)
+    }
+
+    /// Full inspection details of a container.
+    pub fn inspect_container(&self, id: &ContainerId) -> Result<ContainerDetails, AppError> {
+        self.runtime.inspect_container(id).map_err(|e| match e {
+            RuntimeError::NotFound(_) => AppError::NotFound(id.clone()),
+            e => AppError::Runtime(e),
+        })
+    }
+
+    /// Creates a new container and returns its allocated ID.
+    pub fn create_container(&self, req: &ContainerCreateRequest) -> Result<ContainerId, AppError> {
+        self.runtime.create_container(req).map_err(AppError::Runtime)
     }
 }
 

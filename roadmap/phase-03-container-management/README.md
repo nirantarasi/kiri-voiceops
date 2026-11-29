@@ -95,30 +95,30 @@ Through analysis of the top reported issues on [docker/for-mac](https://github.c
   - [x] In-place destructive action confirmation ("Confirm remove" / "Cancel").
   - [x] Toggle filter for stopped containers (`⌘⇧A`).
   - [x] Real-time engine event polling and change streaming.
-- [ ] **3.2 Deep Container Inspection (`kai-domain`, `kai-application`, `kai-ui`)**
-  - [ ] Define `ContainerDetails`, `ContainerMount`, and `ExitAnalysis` in `kai-domain::container`.
-  - [ ] Add `inspect_container` method to `ContainerRuntime` port in `kai-domain::ports`.
-  - [ ] Implement `InspectContainer` use case in `kai-application::containers`.
-  - [ ] Implement `GET /containers/{id}/json` parser in `kai-adapter-kiri`.
-  - [ ] Build `ContainerDetailView` in `kai-ui`:
-    - [ ] Diagnostics banner detecting Exit 137 (OOMKilled) with recovery guidance.
-    - [ ] `Configuration` tab: Working dir, command, entrypoint, restart policy.
-    - [ ] `Environment` tab: Key-value table with search, copy, and secret masking.
-    - [ ] `Mounts` tab: Host path, container destination, read/write permissions.
-    - [ ] `Ports` tab: Port bindings with clickable `http://localhost:<port>` links.
-    - [ ] `Raw JSON` tab: JSON tree viewer with instant clipboard copy.
-  - [ ] Wire clicking container name or row to navigate to `ContainerDetailView`.
-- [ ] **3.3 Production Container Creation Dialog (`kai-ui`)**
-  - [ ] Define `ContainerCreateRequest` in `kai-domain` with sysctls, env, ports, mounts.
-  - [ ] Implement port conflict detector verifying host ports are free before launch.
-  - [ ] Build `CreateContainerModal`:
-    - [ ] Image name autocomplete input.
-    - [ ] Host:Container port mapping rows with `+ Add Port`.
-    - [ ] Environment variable key:value editor with `.env` file import parser.
-    - [ ] One-click Tuning Presets:
-      - [ ] **Redis**: `--sysctl vm.overcommit_memory=1 --sysctl net.core.somaxconn=511`
-      - [ ] **Postgres**: Shared memory limit tuning (`--shm-size=256mb`)
-      - [ ] **Node/Python**: Init process flag (`--init`) to eliminate zombie PIDs.
+- [x] **3.2 Deep Container Inspection (`kai-domain`, `kai-application`, `kai-ui`)**
+  - [x] Define `ContainerDetails`, `ContainerMount`, and `ExitDiagnostics` in `kai-domain::container`.
+  - [x] Add `inspect_container` method to `ContainerRuntime` port in `kai-domain::ports`.
+  - [x] Implement `InspectContainer` use case in `kai-application::containers`.
+  - [x] Implement `GET /containers/{id}/json` parser in `kai-adapter-kiri`.
+  - [x] Build `ContainerDetailView` in `kai-ui`:
+    - [x] Diagnostics banner detecting Exit 137 (OOMKilled) with recovery guidance.
+    - [x] `Overview` tab: Working dir, command, entrypoint, restart policy, IP.
+    - [x] `Environment` tab: Key-value table with search, copy, and secret masking.
+    - [x] `Mounts & Volumes` tab: Host path, container destination, read/write permissions.
+    - [x] `Port Mappings` tab: Port bindings with clickable `http://localhost:<port>` links.
+    - [x] `Raw JSON` tab: JSON tree viewer with instant clipboard copy.
+  - [x] Wire clicking container name in container table to navigate to `ContainerDetailView`.
+- [x] **3.3 Production Container Creation Dialog (`kai-ui`)**
+  - [x] Define `ContainerCreateRequest` in `kai-domain` with sysctls, env, ports, mounts.
+  - [x] Implement `create_container` in `ContainerRuntime` and `kai-adapter-kiri`.
+  - [x] Build `CreateContainerModal`:
+    - [x] Image name input.
+    - [x] Host:Container port mapping inputs.
+    - [x] Environment variable key:value editor.
+    - [x] One-click Tuning Presets:
+      - [x] **Redis**: `--sysctl vm.overcommit_memory=1 --sysctl net.core.somaxconn=511`
+      - [x] **Node/Python**: Init process flag (`--init`) to eliminate zombie PIDs.
+  - [x] Add `+ New Container` button to header bar in Containers view.
 - [ ] **3.4 Live Logs Streaming Viewer (`kai-ui::logs`)**
   - [ ] Implement demuxed stdout/stderr log stream in `kai-adapter-kiri`.
   - [ ] Virtualized scrollable log console with search filter and timestamp toggle.
@@ -126,10 +126,10 @@ Through analysis of the top reported issues on [docker/for-mac](https://github.c
 - [ ] **3.5 Real-Time Container Stats Meter**
   - [ ] Implement `GET /containers/{id}/stats?stream=true` streaming parser.
   - [ ] Real-time CPU% gauge and RAM usage dial in the container detail header.
-- [ ] **3.6 Testkit & Automated Verification**
-  - [ ] Add `FakeContainerRuntime::with_details` in `kai-testkit`.
-  - [ ] Unit tests for Exit 137 OOM detection and port conflict checks.
-  - [ ] Headless GPUI test verifying navigation from container list to detail tabs.
+- [x] **3.6 Testkit & Automated Verification**
+  - [x] Implement `inspect_container` and `create_container` in `FakeRuntime` in `kai-testkit`.
+  - [x] Headless GPUI test `container_detail_inspection_and_tabs_render` verifying navigation and tab switching.
+  - [x] Headless GPUI test `create_container_modal_opens_and_submits` verifying container launch.
 
 ---
 

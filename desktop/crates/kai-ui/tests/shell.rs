@@ -250,6 +250,60 @@ fn redesigned_overview_renders_with_real_workloads_and_activity() {
 }
 
 #[test]
+fn container_detail_inspection_and_tabs_render() {
+    let mut h = harness();
+    let s = services(&h);
+    let mut window = h
+        .app
+        .open_window(|window, cx| Shell::new(s, QUIET, window, cx));
+    h.app.run_until_parked();
+
+    window.update(|shell, _, cx| {
+        shell.inspect_container_by_id(id("web"), cx);
+    });
+    h.app.run_until_parked();
+    window.draw();
+
+    window.update(|shell, _, cx| {
+        shell.back_to_container_list(cx);
+    });
+    window.draw();
+}
+
+#[test]
+fn create_container_modal_opens_and_submits() {
+    let mut h = harness();
+    let s = services(&h);
+    let mut window = h
+        .app
+        .open_window(|window, cx| Shell::new(s, QUIET, window, cx));
+    h.app.run_until_parked();
+
+    window.update(|shell, _, cx| {
+        shell.open_create_modal(cx);
+    });
+    window.draw();
+
+    window.update(|shell, _, cx| {
+        let req = kai_domain::ContainerCreateRequest {
+            image: "redis:alpine".into(),
+            name: Some("test-redis".into()),
+            port_mappings: vec![(6379, 6379)],
+            env_vars: Vec::new(),
+            sysctls: vec![("vm.overcommit_memory".into(), "1".into())],
+            init: true,
+        };
+        shell.submit_create_container(req, cx);
+    });
+    h.app.run_until_parked();
+    window.draw();
+
+    window.read(|shell, _| {
+        assert!(shell.containers().iter().any(|c| c.name == "test-redis"));
+    });
+}
+
+#[test]
 fn opening_kai_starts_the_engine_it_ships_with() {
     let mut h = harness();
     h.runtime.set_reachable(false);

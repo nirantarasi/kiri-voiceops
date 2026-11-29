@@ -21,8 +21,8 @@ pub mod search;
 pub mod settings;
 
 pub use container::{
-    Container, ContainerAction, ContainerId, ContainerState, InvalidContainerId, PortMapping,
-    Protocol,
+    Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
+    ContainerMount, ContainerState, ExitDiagnostics, InvalidContainerId, PortMapping, Protocol,
 };
 pub use engine::{EngineEvent, EngineInfo};
 pub use event::DomainEvent;

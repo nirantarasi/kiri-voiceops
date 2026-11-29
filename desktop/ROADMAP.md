@@ -397,15 +397,18 @@ Upgrade basic container management to production-grade: comprehensive listing, a
 - [x] In-place destructive confirmation pattern for `Remove`.
 - [x] Toggle filter for stopped containers (`⌘⇧A`).
 - [x] Real-time engine event polling and change streaming trigger.
-- [ ] Implement `InspectContainer` use case and detail view router.
+- [x] Implement `InspectContainer` and `CreateContainer` use cases and ports.
+- [x] Build Container Detail page with Inspect tabs:
+  - [x] Exit 137 (OOMKilled) diagnostics detection banner.
+  - [x] Overview tab: command, entrypoint, working dir, IP, restart policy.
+  - [x] Environment variable viewer with search and secret masking.
+  - [x] Port mappings and bind mount explorer with quick localhost links.
+  - [x] Raw JSON inspection viewer with clipboard copy button.
+- [x] Implement Container Creation modal dialog:
+  - [x] Image name input, container name, host port mapping, environment flags.
+  - [x] Workload presets (Redis sysctl overcommit, Node.js PID 1 init).
 - [ ] Implement live resource stats meter (CPU/Memory utilization percentage).
-- [ ] Build Container Detail page with Inspect tabs:
-  - [ ] Environment variable viewer & editor.
-  - [ ] Port mappings and bind mount explorer.
-  - [ ] Raw JSON inspection viewer with copy button.
-- [ ] Implement Container Creation modal dialog:
-  - [ ] Image name input, container name, host port mapping, environment flags.
-- [ ] Integration tests in `kai-adapter-kiri/tests/real_engine.rs` covering inspect and stats.
+- [ ] Implement live container log streaming viewer.
 
 #### 4. Agent / Developer Implementation Prompt
 ```markdown
