@@ -3292,6 +3292,8 @@ Used by:
 - bitflags 2.13.2 (https://github.com/bitflags/bitflags)
 - cc 1.10.0 (https://github.com/rust-lang/cc-rs)
 - cfg-if 1.0.5 (https://github.com/rust-lang/cfg-if)
+- core-foundation-sys 0.8.7 (https://github.com/servo/core-foundation-rs)
+- core-foundation 0.10.1 (https://github.com/servo/core-foundation-rs)
 - equivalent 1.0.3 (https://github.com/indexmap-rs/equivalent)
 - errno 0.3.14 (https://github.com/lambda-fairy/rust-errno)
 - filetime 0.2.29 (https://github.com/alexcrichton/filetime)
@@ -3305,13 +3307,17 @@ Used by:
 - linux-raw-sys 0.12.1 (https://github.com/sunfishcode/linux-raw-sys)
 - log 0.4.34 (https://github.com/rust-lang/log)
 - once_cell 1.21.4 (https://github.com/matklad/once_cell)
+- openssl-probe 0.2.2 (https://github.com/rustls/openssl-probe)
 - percent-encoding 2.3.2 (https://github.com/servo/rust-url/)
 - pkg-config 0.3.34 (https://github.com/rust-lang/pkg-config-rs)
 - regex-lite 0.1.9 (https://github.com/rust-lang/regex)
 - ring 0.17.14 (https://github.com/briansmith/ring)
 - rustc_version 0.4.1 (https://github.com/djc/rustc-version-rs)
 - rustix 1.1.5 (https://github.com/bytecodealliance/rustix)
+- rustls-native-certs 0.8.5 (https://github.com/rustls/rustls-native-certs)
 - rustls 0.23.46 (https://github.com/rustls/rustls)
+- security-framework-sys 2.17.0 (https://github.com/kornelski/rust-security-framework)
+- security-framework 3.7.0 (https://github.com/kornelski/rust-security-framework)
 - smallvec 1.16.4 (https://github.com/servo/rust-smallvec)
 - syn 1.0.109 (https://github.com/dtolnay/syn)
 - system-deps 6.2.2 (https://github.com/gdesmott/system-deps)
@@ -4583,6 +4589,7 @@ Used by:
 - kiri-share-proto 0.0.0
 - kiri-vmm 0.0.0
 - kiri-win 0.0.0
+- kiri-zstd 0.0.0
 - xtask 0.0.0
 - dispatch2 0.3.1 (https://github.com/madsmtm/objc2)
 - field-offset 0.3.6 (https://github.com/Diggsey/rust-field-offset)
@@ -4732,7 +4739,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Community Data License Agreement Permissive 2.0
 ----------------------------------------------------------------------
 Used by:
-- webpki-roots 1.0.11 (https://github.com/rustls/webpki-roots)
+- webpki-root-certs 1.0.12 (https://github.com/rustls/webpki-roots)
 
 # Community Data License Agreement - Permissive - Version 2.0
 
@@ -5547,6 +5554,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+
+MIT License
+----------------------------------------------------------------------
+Used by:
+- schannel 0.1.30 (https://github.com/steffengy/schannel-rs)
+
+Copyright (c) 2015 steffengy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 MIT License
@@ -6375,9 +6396,9 @@ For more information, see https://www.bis.doc.gov
 See also https://www.apache.org/dev/crypto.html and/or seek legal counsel.
 
 
-Docker Compose 5.6.1 — Apache-2.0
+Docker Compose 5.8.0 — Apache-2.0
 ----------------------------------------------------------------------
-Source: https://raw.githubusercontent.com/docker/compose/v5.6.1/LICENSE
+Source: https://raw.githubusercontent.com/docker/compose/v5.8.0/LICENSE
 
 
                                  Apache License
@@ -6582,9 +6603,9 @@ Source: https://raw.githubusercontent.com/docker/compose/v5.6.1/LICENSE
    See the License for the specific language governing permissions and
    limitations under the License.
 
-Docker Compose 5.6.1 — upstream NOTICE
+Docker Compose 5.8.0 — upstream NOTICE
 ----------------------------------------------------------------------
-Source: https://raw.githubusercontent.com/docker/compose/v5.6.1/NOTICE
+Source: https://raw.githubusercontent.com/docker/compose/v5.8.0/NOTICE
 
 Docker Compose V2
 Copyright 2020 Docker Compose authors
@@ -7437,31 +7458,3 @@ scripts/ci/kernel-source.sh target/Kiri-VERSION-kernel-source.tar.xz
 This offer to provide the corresponding source is valid for three years from
 the date of each release. The guest kernel is a separate work from the
 Apache-2.0 Kiri application.
-
-----------------------------------------------------------------------
-xterm.js 6.0.0, @xterm/addon-fit 0.11.0, @xterm/addon-search 0.16.0,
-@xterm/addon-web-links 0.12.0 — MIT
-----------------------------------------------------------------------
-Source: https://github.com/xtermjs/xterm.js (crates/kiri/src/ui/xterm)
-
-Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)
-Copyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)
-Copyright (c) 2012-2013, Christopher Jeffrey (https://github.com/chjj/)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
