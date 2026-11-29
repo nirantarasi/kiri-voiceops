@@ -294,45 +294,48 @@ Requirements:
 
 ### Phase 2 — Overview Dashboard & Global Navigation
 **Milestone:** Single-Pane Workspace Overview & Search  
-**Status:** `[In Progress]`
+**Status:** `[Completed]`
 
 #### 1. Objective & Scope
-Provide a comprehensive overview of the developer's entire environment: container metrics, image cache size, network status, active AI sessions, quick actions, and global command palette (`⌘K`).
+Provide a comprehensive, high-density overview of the developer's entire environment: container metrics, image cache size, network status, active AI sessions, quick actions, and global command palette (`⌘K`). Follow the modern dark-first Linear / Raycast / Docker Desktop design direction with deep charcoal surfaces and purple accents.
 
 #### 2. Hexagonal Architecture Specification
 - **Domain (`kai-domain`)**:
-  - `SystemResourceSnapshot` (CPU, Memory, Disk, Network usage).
-  - `QuickAction` value object.
-  - Searchable resource index entity.
-- **Ports (`kai-domain::ports`)**:
-  - `SystemStatsCollector`: Collects host hardware and VM utilization.
-  - `SearchIndexPort`: Indexes containers, images, agents, workflows, and settings.
+  - `OverviewSnapshot`, `ContainerStatsSummary`, `ResourceMetrics`, `ImageSummary`, `NetworkSummary`, `AiSessionSummary`, `ModuleStatus`.
+  - `SearchItem`, `SearchCategory` (`Navigation`, `Container`, `Action`, `Setting`).
+  - `QuickAction` value object (`Refresh`, `ToggleStopped`, `StartEngine`).
 - **Application (`kai-application`)**:
-  - `GetDashboardSummary` use case aggregating infrastructure, AI, and activity data.
-  - `SearchGlobalResources` query interactor handling fuzzy matching.
-- **Adapters (`kai-adapter-*`)**:
-  - System host metrics adapter reading CPU/RAM counters.
-  - In-memory trie-based search index adapter.
+  - `OverviewService` query orchestrator aggregating live container stats, engine connection, and event streams.
+  - `SearchService` query orchestrator indexing navigation destinations, active containers, and quick actions.
+- **Adapters & Core**:
+  - Kiri socket engine adapter reporting real version, OS/Arch, and container states.
+  - Honest status reporting for future phase modules without fabricated production numbers.
 - **Presentation (`kai-ui`)**:
   - `Overview` view:
-    - Engine status card (version, API version, OS/Arch, start engine trigger).
-    - Resource summary tiles (CPU, Memory, Disk footprint).
-    - Containers card (running, stopped, total).
-    - Quick actions bar (Prune system, New container, Launch Agent).
-    - Recent activity feed stream.
-  - Global `CommandPalette` modal (`⌘K` shortcut).
+    - **Header**: Page title, subtitle ("Your development workspace at a glance"), search button (`⌕ Search… ⌘K`), refresh (`⌘R`).
+    - **Row 1 (Vital Cards)**: Engine Status card, Container Summary card (with multi-segment proportional distribution bar), Resource Usage card (with stat dials).
+    - **Row 2 (Quick Actions Bar)**: Horizontal action bar for Refresh (`⌘R`), Start Engine, Toggle Stopped (`⌘⇧A`), Command Palette (`⌘K`), Containers (`⌘2`).
+    - **Row 3 (Workloads & Activity)**: Running Workloads compact table (live containers, exposed ports, Stop/Restart actions) + Recent Activity feed (color-coded event icons, timestamps).
+    - **Row 4 (Infra & AI Previews)**: Image Cache card (Phase 4), Network Topology card (Phase 5), Active AI Sessions card (Phase 8).
+    - **Persistent Status Bar**: Engine health dot, container counts, network state, system active.
+  - Global `CommandPalette` modal (`⌘K` shortcut & header button) with sliding window auto-scrolling across all 21 items past the fold, `Enter` execution, and `Escape`/`ESC` dismissal.
 
 #### 3. Tasks Checklist
 - [x] Basic overview cards for Engine status and Container counts.
 - [x] Recent activity feed rendering with relative time formatting (`ago()`).
-- [ ] Implement `SystemStatsCollector` port in `kai-domain`.
-- [ ] Add `GetDashboardSummary` use case in `kai-application`.
-- [ ] Create system resource stat tiles (CPU %, RAM %, Storage footprint) in `Overview` view.
-- [ ] Implement Quick Actions bar (Start/Stop All, Clean Dangling, Prune Cache).
-- [ ] Build `CommandPalette` component (`⌘K`):
-  - [ ] Fuzzy search over containers, images, agents, tools, and pages.
-  - [ ] Arrow key navigation and keyboard execution.
-- [ ] Write headless `TestApp` test verifying Command Palette search filtering.
+- [x] Define `OverviewSnapshot`, `ContainerStatsSummary`, `ResourceMetrics` in `kai-domain::overview`.
+- [x] Define `SearchItem` and `QuickAction` domain models in `kai-domain`.
+- [x] Implement `OverviewService` in `kai-application::overview` aggregating live container states.
+- [x] Implement `SearchService` in `kai-application::search` with fuzzy search over navigation, containers, and actions.
+- [x] Build Row 1 Vital Cards (`engine_card.rs`, `container_card.rs`, `resource_card.rs`).
+- [x] Build Row 2 Quick Actions bar (`quick_actions.rs`) with direct keyboard shortcuts.
+- [x] Build Row 3 Running Workloads compact table (`running_containers.rs`) with inline Stop/Restart buttons.
+- [x] Build Row 3 Recent Activity feed (`recent_activity.rs`) with color-coded event icons.
+- [x] Build Row 4 Infrastructure & AI platform preview cards (`infra_ai_cards.rs`).
+- [x] Build Persistent Infrastructure Status Bar at the bottom of the window.
+- [x] Build `CommandPalette` component (`⌘K`) with auto-scrolling sliding window past Machines to Terminal/Logs/etc.
+- [x] Wire keyboard shortcuts (`⌘K`, `Escape`, `Enter`, `↑`, `↓`) and header search button.
+- [x] Unit and headless GPUI test coverage (`cargo test --manifest-path desktop/Cargo.toml`).
 
 #### 4. Agent / Developer Implementation Prompt
 ```markdown

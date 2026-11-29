@@ -13,6 +13,7 @@ pub enum BadgeVariant {
     Warn,
     Danger,
     Accent,
+    Info,
 }
 
 impl BadgeVariant {
@@ -22,6 +23,7 @@ impl BadgeVariant {
             Self::Warn => theme.warn,
             Self::Danger => theme.danger,
             Self::Accent => theme.accent,
+            Self::Info => theme.info,
             Self::Muted => theme.muted,
         }
     }
@@ -73,6 +75,11 @@ impl Badge {
 
     pub fn accent(mut self) -> Self {
         self.variant = BadgeVariant::Accent;
+        self
+    }
+
+    pub fn info(mut self) -> Self {
+        self.variant = BadgeVariant::Info;
         self
     }
 

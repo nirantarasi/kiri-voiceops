@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
@@ -21,13 +21,29 @@ use kai_application::{
     ActivityFeed, ContainerActionRequest, ContainerList, ContainerService, EngineService,
     EngineStart, EngineStatus, ListContainers,
 };
-use kai_domain::{Container, ContainerAction, ContainerId, ContainerState};
+use kai_domain::{
+    Container, ContainerAction, ContainerId, ContainerState, ContainerStatsSummary, SearchCategory,
+};
 
-use crate::components::{Button, ButtonSize, ButtonVariant, Card, status_dot};
+use crate::command_palette::{CommandPalette, CommandPaletteAction};
+use crate::components::{Button, ButtonSize, ButtonVariant, status_dot};
 use crate::model::{self, NAV, NavItem, RowButton, Section};
 use crate::theme::{Theme, ThemePreference};
 
-actions!(kai, [Refresh, ShowOverview, ShowContainers, ToggleStopped]);
+actions!(
+    kai,
+    [
+        Refresh,
+        ShowOverview,
+        ShowContainers,
+        ToggleStopped,
+        ToggleCommandPalette,
+        Dismiss,
+        SelectNext,
+        SelectPrev,
+        ConfirmSelection
+    ]
+);
 
 const KEY_CONTEXT: &str = "KaiShell";
 
@@ -38,6 +54,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-1", ShowOverview, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-2", ShowContainers, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-shift-a", ToggleStopped, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-k", ToggleCommandPalette, Some(KEY_CONTEXT)),
+        KeyBinding::new("escape", Dismiss, Some(KEY_CONTEXT)),
+        KeyBinding::new("down", SelectNext, Some(KEY_CONTEXT)),
+        KeyBinding::new("up", SelectPrev, Some(KEY_CONTEXT)),
+        KeyBinding::new("enter", ConfirmSelection, Some(KEY_CONTEXT)),
     ]);
 }
 
@@ -93,6 +114,7 @@ pub struct Shell {
     busy: HashSet<ContainerId>,
     confirming: Option<(ContainerId, ContainerAction)>,
     notice: Option<Notice>,
+    palette: Option<CommandPalette>,
     refreshing: Option<Task<()>>,
     refresh_again: bool,
     /// Kai is starting the engine it ships with.
@@ -145,6 +167,7 @@ impl Shell {
             busy: HashSet::new(),
             confirming: None,
             notice: None,
+            palette: None,
             refreshing: None,
             refresh_again: false,
             starting_engine: false,
@@ -301,6 +324,85 @@ impl Shell {
         self.refreshing.is_some()
     }
 
+    pub fn is_command_palette_open(&self) -> bool {
+        self.palette.is_some()
+    }
+
+    pub fn toggle_command_palette(&mut self, cx: &mut Context<Self>) {
+        if self.palette.is_some() {
+            self.palette = None;
+        } else {
+            self.palette = Some(CommandPalette::new(&self.list.containers));
+        }
+        cx.notify();
+    }
+
+    pub fn palette_next(&mut self, cx: &mut Context<Self>) {
+        if let Some(palette) = &mut self.palette {
+            palette.select_next();
+            cx.notify();
+        }
+    }
+
+    pub fn palette_prev(&mut self, cx: &mut Context<Self>) {
+        if let Some(palette) = &mut self.palette {
+            palette.select_prev();
+            cx.notify();
+        }
+    }
+
+    pub fn palette_confirm(&mut self, cx: &mut Context<Self>) {
+        if let Some(palette) = &self.palette {
+            if let Some(item) = palette.selected_item().cloned() {
+                let action = match item.category {
+                    SearchCategory::Navigation => CommandPaletteAction::Navigate(item.id),
+                    SearchCategory::Action => CommandPaletteAction::ExecuteQuickAction(item.id),
+                    SearchCategory::Container => CommandPaletteAction::SelectContainer(item.id),
+                    SearchCategory::Setting => {
+                        CommandPaletteAction::Navigate("nav:settings".to_string())
+                    }
+                };
+                self.handle_palette_action(action, cx);
+            }
+        }
+    }
+
+    pub fn handle_palette_action(&mut self, action: CommandPaletteAction, cx: &mut Context<Self>) {
+        match action {
+            CommandPaletteAction::Navigate(dest) => {
+                self.palette = None;
+                if dest == "nav:overview" {
+                    self.show(Section::Overview, cx);
+                } else if dest == "nav:containers" {
+                    self.show(Section::Containers, cx);
+                } else {
+                    let label = dest.strip_prefix("nav:").unwrap_or(&dest);
+                    self.notice = Some(Notice::Done(format!("Selected {label}")));
+                    cx.notify();
+                }
+            }
+            CommandPaletteAction::ExecuteQuickAction(act) => {
+                self.palette = None;
+                if act.contains("Refresh") {
+                    self.refresh(cx);
+                } else if act.contains("ToggleStopped") {
+                    self.show_stopped = !self.show_stopped;
+                    cx.notify();
+                } else if act.contains("StartEngine") {
+                    self.start_engine(cx);
+                }
+            }
+            CommandPaletteAction::SelectContainer(_) => {
+                self.palette = None;
+                self.show(Section::Containers, cx);
+            }
+            CommandPaletteAction::Close => {
+                self.palette = None;
+                cx.notify();
+            }
+        }
+    }
+
     /// A row button was pressed.
     pub fn press(&mut self, id: ContainerId, button: RowButton, cx: &mut Context<Self>) {
         match button {
@@ -372,18 +474,6 @@ fn state_colour(theme: &Theme, state: &ContainerState) -> u32 {
         }
         ContainerState::Dead => theme.danger,
         _ => theme.muted,
-    }
-}
-
-fn ago(at: SystemTime) -> String {
-    let s = SystemTime::now()
-        .duration_since(at)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    match s {
-        0..60 => format!("{s}s ago"),
-        60..3600 => format!("{}m ago", s / 60),
-        _ => format!("{}h ago", s / 3600),
     }
 }
 
@@ -501,10 +591,70 @@ impl Shell {
                 )),
             );
         }
+        let search_btn = div()
+            .id("header-search-btn")
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py(px(3.))
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(theme.border))
+            .bg(rgb(theme.surface))
+            .text_xs()
+            .text_color(rgb(theme.muted))
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(theme.surface_hover)))
+            .on_click(cx.listener(|s, _, _, cx| s.toggle_command_palette(cx)))
+            .child(div().text_color(rgb(theme.faint)).child("⌕"))
+            .child(div().child("Search…"))
+            .child(
+                div()
+                    .px(px(4.))
+                    .py(px(1.))
+                    .rounded_md()
+                    .bg(rgb(theme.surface_hover))
+                    .text_xs()
+                    .text_color(rgb(theme.faint))
+                    .child("⌘K"),
+            );
+        right = right.child(search_btn);
         right = right.child(
             button(theme, "refresh".into(), "Refresh", false)
                 .on_click(cx.listener(|s, _, _, cx| s.refresh(cx))),
         );
+        let title_block = if self.section == Section::Overview {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .child(
+                    div()
+                        .text_xl()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(theme.text))
+                        .child(self.section.title()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(theme.muted))
+                        .child("Your development workspace at a glance"),
+                )
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_xl()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(theme.text))
+                        .child(self.section.title()),
+                )
+        };
+
         div()
             .flex()
             .justify_between()
@@ -513,13 +663,7 @@ impl Shell {
             .py_3()
             .border_b_1()
             .border_color(rgb(theme.border))
-            .child(
-                div()
-                    .text_xl()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme.text))
-                    .child(self.section.title()),
-            )
+            .child(title_block)
             .child(right)
     }
 
@@ -559,104 +703,43 @@ impl Shell {
         )
     }
 
-    fn card(theme: &Theme, title: &'static str) -> Div {
-        Card::with_title(title).render(theme)
-    }
-
     fn overview(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let can_start = self.services.engine.can_start();
-        let engine = match &self.status {
-            _ if self.starting_engine => Self::card(theme, "Engine")
-                .child(div().text_lg().text_color(rgb(theme.text)).child("Starting Kiri's engine…"))
-                .child(div().text_sm().text_color(rgb(theme.muted)).child("The first start sets Kiri up; it takes a few seconds.")),
-            None => Self::card(theme, "Engine")
-                .child(div().text_color(rgb(theme.muted)).child("Connecting…")),
-            Some(EngineStatus::Connected(info)) => Self::card(theme, "Engine")
-                .child(
-                    div()
-                        .text_lg()
-                        .text_color(rgb(theme.text))
-                        .child(format!("Kiri {}", info.engine_version)),
-                )
-                .child(div().text_sm().text_color(rgb(theme.muted)).child(format!(
-                    "Docker API {} · {}/{}",
-                    info.api_version, info.os, info.arch
-                ))),
-            Some(EngineStatus::Unreachable(why)) => Self::card(theme, "Engine")
-                .child(
-                    div()
-                        .text_lg()
-                        .text_color(rgb(theme.danger))
-                        .child("Not reachable"),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(theme.muted))
-                        .child(why.clone()),
-                )
-                .child(div().text_sm().text_color(rgb(theme.muted)).child(if can_start {
-                    "Kai includes Kiri's engine: start it here."
-                } else {
-                    "Start Kiri (open the app, or run `kiri daemon`). Kai reconnects by itself."
-                }))
-                .when(can_start, |card| {
-                    card.child(
-                        div().flex().child(
-                            button(theme, "start-engine".into(), "Start engine", false)
-                                .on_click(cx.listener(|s, _, _, cx| s.start_engine(cx))),
-                        ),
-                    )
-                }),
-        };
         let total = self.list.containers.len();
-        let containers = Self::card(theme, "Containers")
-            .child(
-                div()
-                    .text_lg()
-                    .text_color(rgb(theme.text))
-                    .child(format!("{} running", self.list.running)),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(theme.muted))
-                    .child(format!("{total} in total")),
-            );
-        let recent = self.services.activity.recent(8);
-        let mut activity = Self::card(theme, "Recent activity");
-        if recent.is_empty() {
-            activity = activity.child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(theme.muted))
-                    .child("Nothing yet. Actions you take in Kai show here."),
-            );
-        }
-        for e in recent {
-            activity = activity.child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .text_sm()
-                    .child(div().text_color(rgb(theme.text)).child(e.summary()))
-                    .child(div().text_color(rgb(theme.faint)).child(ago(e.at()))),
-            );
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .p_6()
-            .child(
-                div()
-                    .flex()
-                    .gap_4()
-                    .child(engine.flex_1().min_w(px(0.)))
-                    .child(containers.w(px(260.))),
-            )
-            .child(activity)
-            .into_any_element()
+        let running = self.list.running;
+        let paused = self
+            .list
+            .containers
+            .iter()
+            .filter(|c| c.state == ContainerState::Paused)
+            .count();
+        let stopped = total.saturating_sub(running + paused);
+        let stats = ContainerStatsSummary::new(total, running, stopped, paused);
+
+        crate::overview::render_overview_dashboard(
+            theme,
+            self.status.as_ref(),
+            &stats,
+            &self.list.containers,
+            &self.busy,
+            &self.services.activity,
+            self.starting_engine,
+            self.services.engine.can_start(),
+            self.show_stopped,
+            cx,
+            |s, cx| s.refresh(cx),
+            |s, cx| s.start_engine(cx),
+            |s, cx| {
+                s.show_stopped = !s.show_stopped;
+                cx.notify();
+            },
+            |s, cx| s.toggle_command_palette(cx),
+            |s, sec, cx| s.show(sec, cx),
+            |s, id, action, cx| s.perform(id, action, false, cx),
+            |s, msg, cx| {
+                s.notice = Some(Notice::Done(msg.to_string()));
+                cx.notify();
+            },
+        )
     }
 
     fn containers_view(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -835,33 +918,54 @@ impl Shell {
     fn status_bar(&self, theme: &Theme) -> impl IntoElement {
         let (colour, text) = match &self.status {
             _ if self.starting_engine => (theme.warn, "Starting Kiri's engine…".to_owned()),
-            None => (theme.faint, "Connecting to Kiri…".to_owned()),
-            Some(EngineStatus::Connected(i)) => (
-                theme.ok,
-                format!(
-                    "Kiri {} · {} containers, {} running",
-                    i.engine_version,
-                    self.list.containers.len(),
-                    self.list.running
-                ),
-            ),
-            Some(EngineStatus::Unreachable(_)) => {
-                (theme.danger, "Kiri's engine is not reachable".to_owned())
+            None => (theme.faint, "Connecting to Kiri daemon…".to_owned()),
+            Some(EngineStatus::Connected(i)) => {
+                let total = self.list.containers.len();
+                let running = self.list.running;
+                let stopped = total.saturating_sub(running);
+                (
+                    theme.ok,
+                    format!(
+                        "Kiri v{} · {} containers ({} running, {} stopped) · Network: Local bridge · System Active",
+                        i.engine_version, total, running, stopped
+                    ),
+                )
             }
+            Some(EngineStatus::Unreachable(_)) => (
+                theme.danger,
+                "Kiri engine unreachable · Start daemon or launch engine to restore services"
+                    .to_owned(),
+            ),
         };
         div()
             .flex()
             .items_center()
-            .gap_2()
+            .justify_between()
             .px_4()
-            .py_1()
+            .py(px(3.))
             .border_t_1()
             .border_color(rgb(theme.border))
             .bg(rgb(theme.sidebar))
             .text_xs()
             .text_color(rgb(theme.muted))
-            .child(status_dot(colour))
-            .child(text)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(status_dot(colour))
+                    .child(text),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .text_color(rgb(theme.faint))
+                    .child("Kai Infrastructure Platform")
+                    .child("·")
+                    .child("GPUI"),
+            )
     }
 }
 
@@ -872,7 +976,7 @@ impl Render for Shell {
             Section::Overview => self.overview(&theme, cx),
             Section::Containers => self.containers_view(&theme, cx),
         };
-        div()
+        let mut root = div()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|s, _: &Refresh, _, cx| s.refresh(cx)))
@@ -881,6 +985,30 @@ impl Render for Shell {
             .on_action(cx.listener(|s, _: &ToggleStopped, _, cx| {
                 s.show_stopped = !s.show_stopped;
                 cx.notify();
+            }))
+            .on_action(cx.listener(|s, _: &ToggleCommandPalette, _, cx| {
+                s.toggle_command_palette(cx);
+            }))
+            .on_action(cx.listener(|s, _: &Dismiss, _, cx| {
+                if s.palette.is_some() {
+                    s.palette = None;
+                    cx.notify();
+                } else if s.confirming.is_some() {
+                    s.confirming = None;
+                    cx.notify();
+                } else if s.notice.is_some() {
+                    s.notice = None;
+                    cx.notify();
+                }
+            }))
+            .on_action(cx.listener(|s, _: &SelectNext, _, cx| {
+                s.palette_next(cx);
+            }))
+            .on_action(cx.listener(|s, _: &SelectPrev, _, cx| {
+                s.palette_prev(cx);
+            }))
+            .on_action(cx.listener(|s, _: &ConfirmSelection, _, cx| {
+                s.palette_confirm(cx);
             }))
             .flex()
             .flex_col()
@@ -904,6 +1032,14 @@ impl Render for Shell {
                             .child(content),
                     ),
             )
-            .child(self.status_bar(&theme))
+            .child(self.status_bar(&theme));
+
+        if let Some(palette) = &self.palette {
+            root = root.child(palette.render(&theme, cx, |shell, action, cx| {
+                shell.handle_palette_action(action, cx);
+            }));
+        }
+
+        root
     }
 }

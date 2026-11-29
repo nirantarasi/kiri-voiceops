@@ -91,6 +91,18 @@ fn keyboard_shortcuts_switch_sections() {
     window.read(|shell, _| assert_eq!(shell.section(), Section::Containers));
     window.simulate_keystrokes("secondary-1");
     window.read(|shell, _| assert_eq!(shell.section(), Section::Overview));
+    window.simulate_keystrokes("secondary-k");
+    window.read(|shell, _| assert!(shell.is_command_palette_open()));
+    window.simulate_keystrokes("escape");
+    window.read(|shell, _| assert!(!shell.is_command_palette_open()));
+    window.simulate_keystrokes("secondary-k");
+    window.read(|shell, _| assert!(shell.is_command_palette_open()));
+    window.simulate_keystrokes("down");
+    window.simulate_keystrokes("up");
+    window.simulate_keystrokes("enter");
+    window.read(|shell, _| {
+        assert!(!shell.is_command_palette_open());
+    });
 }
 
 #[test]
@@ -209,6 +221,26 @@ fn renders_both_sections_without_panicking() {
         shell.press(id("old"), RowButton::Action(ContainerAction::Remove), cx);
     });
     window.draw();
+    window.update(|shell, _, cx| {
+        shell.show(Section::Overview, cx);
+        shell.toggle_command_palette(cx);
+    });
+    window.draw();
+}
+
+#[test]
+fn redesigned_overview_renders_with_real_workloads_and_activity() {
+    let mut h = harness();
+    let s = services(&h);
+    let mut window = h
+        .app
+        .open_window(|window, cx| Shell::new(s, QUIET, window, cx));
+    h.app.run_until_parked();
+    window.draw();
+    window.read(|shell, _| {
+        assert_eq!(shell.section(), Section::Overview);
+        assert_eq!(shell.containers().len(), 2);
+    });
 }
 
 #[test]

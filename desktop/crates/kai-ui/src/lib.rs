@@ -5,13 +5,16 @@
 //! It never reaches an adapter, a socket or the engine; the architecture
 //! test in `kai-testkit` enforces that this crate does not depend on one.
 
+pub mod command_palette;
 pub mod components;
 pub mod model;
+pub mod overview;
 mod shell;
 pub mod theme;
 
+pub use command_palette::{CommandPalette, CommandPaletteAction};
 pub use shell::{
-    Notice, Refresh, Services, Shell, ShellOptions, ShowContainers, ShowOverview, ToggleStopped,
-    bind_keys,
+    ConfirmSelection, Dismiss, Notice, Refresh, SelectNext, SelectPrev, Services, Shell,
+    ShellOptions, ShowContainers, ShowOverview, ToggleCommandPalette, ToggleStopped, bind_keys,
 };
 pub use theme::ThemePreference;
