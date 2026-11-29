@@ -29,7 +29,7 @@ use kai_domain::{
 use crate::command_palette::{CommandPalette, CommandPaletteAction};
 use crate::components::{Button, ButtonSize, ButtonVariant, status_dot};
 use crate::container_detail::DetailTab;
-use crate::create_container::CreateContainerState;
+use crate::create_container::{CreateContainerState, FocusedField};
 use crate::model::{self, NAV, NavItem, RowButton, Section};
 use crate::theme::{Theme, ThemePreference};
 
@@ -1155,7 +1155,12 @@ impl Render for Shell {
                 s.palette_prev(cx);
             }))
             .on_action(cx.listener(|s, _: &ConfirmSelection, _, cx| {
-                s.palette_confirm(cx);
+                if s.create_modal.is_some() {
+                    let req = s.create_modal.as_ref().unwrap().to_request();
+                    s.submit_create_container(req, cx);
+                } else if s.palette.is_some() {
+                    s.palette_confirm(cx);
+                }
             }))
             .flex()
             .flex_col()
@@ -1194,10 +1199,40 @@ impl Render for Shell {
                 cx,
                 |shell, req, cx| shell.submit_create_container(req, cx),
                 |shell, cx| shell.close_create_modal(cx),
+                |shell, field, cx| {
+                    if let Some(st) = &mut shell.create_modal {
+                        st.focused_field = field;
+                        cx.notify();
+                    }
+                },
+                |shell, field, cx| {
+                    if let Some(st) = &mut shell.create_modal {
+                        match field {
+                            FocusedField::Image => st.image.clear(),
+                            FocusedField::Name => st.name.clear(),
+                            FocusedField::HostPort => st.host_port.clear(),
+                            FocusedField::ContainerPort => st.container_port.clear(),
+                        }
+                        cx.notify();
+                    }
+                },
+                |shell, img, name, hp, cp, preset, cx| {
+                    if let Some(st) = &mut shell.create_modal {
+                        st.apply_quick_image(img, name, hp, cp, preset);
+                        cx.notify();
+                    }
+                },
                 |shell, preset, cx| {
                     if let Some(st) = &mut shell.create_modal {
                         st.preset = preset;
                         cx.notify();
+                    }
+                },
+                |shell, event, cx| {
+                    if let Some(st) = &mut shell.create_modal {
+                        if st.handle_key(&event) {
+                            cx.notify();
+                        }
                     }
                 },
             ));
