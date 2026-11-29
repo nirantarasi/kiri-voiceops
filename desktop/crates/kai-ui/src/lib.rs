@@ -5,6 +5,7 @@
 //! It never reaches an adapter, a socket or the engine; the architecture
 //! test in `kai-testkit` enforces that this crate does not depend on one.
 
+pub mod components;
 pub mod model;
 mod shell;
 pub mod theme;
