@@ -77,6 +77,25 @@ impl Theme {
     pub fn tint(hex: u32, alpha: u8) -> Rgba {
         rgba((hex << 8) | u32::from(alpha))
     }
+
+    /// Converts this hex token into a Rune Color (linear sRGB with straight alpha).
+    pub fn to_rune_color(hex: u32) -> rune_core::Color {
+        let r = ((hex >> 16) & 0xff) as f32 / 255.0;
+        let g = ((hex >> 8) & 0xff) as f32 / 255.0;
+        let b = (hex & 0xff) as f32 / 255.0;
+        rune_core::Color { r, g, b, a: 1.0 }
+    }
+
+    /// Perceptually mixes two colours in OKLab space via Rune Core.
+    pub fn mix_oklab(c1: u32, c2: u32, t: f32) -> u32 {
+        let color1 = Self::to_rune_color(c1);
+        let color2 = Self::to_rune_color(c2);
+        let mixed = color1.mix(color2, t);
+        let r = (mixed.r * 255.0).clamp(0.0, 255.0).round() as u32;
+        let g = (mixed.g * 255.0).clamp(0.0, 255.0).round() as u32;
+        let b = (mixed.b * 255.0).clamp(0.0, 255.0).round() as u32;
+        (r << 16) | (g << 8) | b
+    }
 }
 
 /// Which theme the person wants.

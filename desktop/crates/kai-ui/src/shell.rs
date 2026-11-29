@@ -33,7 +33,7 @@ use crate::create_container::{CreateContainerState, FocusedField};
 use crate::model::{self, NAV, NavItem, RowButton, Section};
 use crate::theme::{Theme, ThemePreference};
 
-use rune_core::machine::{Attempt, Seq};
+use crate::state_machine::{ActionEffect, ActionEvent, ActionState, step_action};
 
 actions!(
     kai,
@@ -123,8 +123,9 @@ pub struct Shell {
     images: Vec<kai_domain::ContainerImage>,
     show_stopped: bool,
     busy: HashSet<ContainerId>,
-    confirming: Option<(ContainerId, ContainerAction, Attempt)>,
-    action_seq: Seq,
+    confirming: Option<(ContainerId, ContainerAction, rune_core::machine::Attempt)>,
+    action_seq: rune_core::machine::Seq,
+    action_state: ActionState,
     notice: Option<Notice>,
     palette: Option<CommandPalette>,
     selected_container: Option<ContainerDetails>,
@@ -182,7 +183,8 @@ impl Shell {
             show_stopped: true,
             busy: HashSet::new(),
             confirming: None,
-            action_seq: Seq::default(),
+            action_seq: rune_core::machine::Seq::default(),
+            action_state: ActionState::default(),
             notice: None,
             palette: None,
             selected_container: None,
@@ -562,18 +564,38 @@ impl Shell {
         }
     }
 
-    /// A row button was pressed.
+    /// A row button was pressed. Driven through Rune Core state machine.
     pub fn press(&mut self, id: ContainerId, button: RowButton, cx: &mut Context<Self>) {
-        match button {
-            RowButton::CancelConfirm => self.confirming = None,
-            RowButton::Action(a) if a.is_destructive() => {
-                let attempt = self.action_seq.next();
-                self.confirming = Some((id, a, attempt));
+        let event = match button {
+            RowButton::CancelConfirm => ActionEvent::Cancel,
+            RowButton::Action(a) => ActionEvent::Request(id, a),
+            RowButton::Confirm(_) => {
+                if let Some((_, _, attempt)) = self.confirming {
+                    ActionEvent::Confirm(attempt)
+                } else {
+                    return;
+                }
             }
-            RowButton::Action(a) => self.perform(id, a, false, cx),
-            RowButton::Confirm(a) => {
-                self.confirming = None;
-                self.perform(id, a, true, cx);
+        };
+
+        let effects = step_action(&mut self.action_seq, &mut self.action_state, event);
+        for effect in effects {
+            match effect {
+                ActionEffect::PromptConfirmation(cid, act) => {
+                    if let ActionState::Confirming { attempt, .. } = self.action_state {
+                        self.confirming = Some((cid, act, attempt));
+                    }
+                }
+                ActionEffect::Execute(cid, act, attempt) => {
+                    self.confirming = None;
+                    self.perform_with_attempt(cid, act, attempt, cx);
+                }
+                ActionEffect::NotifyDone(msg) => {
+                    self.notice = Some(Notice::Done(msg));
+                }
+                ActionEffect::NotifyFailed(err) => {
+                    self.notice = Some(Notice::Failed(err));
+                }
             }
         }
         cx.notify();
@@ -583,7 +605,18 @@ impl Shell {
         &mut self,
         id: ContainerId,
         action: ContainerAction,
-        confirmed: bool,
+        _confirmed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let attempt = self.action_seq.next();
+        self.perform_with_attempt(id, action, attempt, cx);
+    }
+
+    fn perform_with_attempt(
+        &mut self,
+        id: ContainerId,
+        action: ContainerAction,
+        attempt: rune_core::machine::Attempt,
         cx: &mut Context<Self>,
     ) {
         self.busy.insert(id.clone());
@@ -592,17 +625,32 @@ impl Shell {
             let req = ContainerActionRequest {
                 id: id.clone(),
                 action,
-                confirmed,
+                confirmed: true,
             };
             let result = cx
                 .background_spawn(async move { service.perform_action(req) })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.busy.remove(&id);
-                s.notice = Some(match result {
-                    Ok(out) => Notice::Done(model::done_notice(out.action, &out.name)),
-                    Err(e) => Notice::Failed(e.to_string()),
-                });
+                match result {
+                    Ok(out) => {
+                        let _ = step_action(
+                            &mut s.action_seq,
+                            &mut s.action_state,
+                            ActionEvent::Finished(attempt),
+                        );
+                        s.notice = Some(Notice::Done(model::done_notice(out.action, &out.name)));
+                    }
+                    Err(e) => {
+                        let err_msg = e.to_string();
+                        let _ = step_action(
+                            &mut s.action_seq,
+                            &mut s.action_state,
+                            ActionEvent::Failed(attempt, err_msg.clone()),
+                        );
+                        s.notice = Some(Notice::Failed(err_msg));
+                    }
+                }
                 s.refresh(cx);
                 cx.notify();
             });
@@ -1385,6 +1433,7 @@ impl Render for Shell {
                     s.selected_container = None;
                     cx.notify();
                 } else if s.confirming.is_some() {
+                    let _ = step_action(&mut s.action_seq, &mut s.action_state, ActionEvent::Cancel);
                     s.confirming = None;
                     cx.notify();
                 } else if s.notice.is_some() {

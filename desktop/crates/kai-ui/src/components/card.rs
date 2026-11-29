@@ -1,14 +1,24 @@
-//! Container card component for Kai dashboards and views.
+//! Container card component for Kai dashboards and views, enhanced with Rune Kit elevation tokens.
 
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, FontWeight, SharedString, div, rgb};
 
 use crate::theme::Theme;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CardElevation {
+    #[default]
+    Flat,
+    Subtle,
+    Elevated,
+}
+
 #[derive(Default)]
 pub struct Card {
     title: Option<SharedString>,
     header_action: Option<AnyElement>,
+    elevation: CardElevation,
+    hoverable: bool,
     children: Vec<AnyElement>,
 }
 
@@ -16,6 +26,7 @@ impl std::fmt::Debug for Card {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Card")
             .field("title", &self.title)
+            .field("elevation", &self.elevation)
             .finish_non_exhaustive()
     }
 }
@@ -29,8 +40,30 @@ impl Card {
         Self {
             title: Some(title.into()),
             header_action: None,
+            elevation: CardElevation::Flat,
+            hoverable: false,
             children: Vec::new(),
         }
+    }
+
+    pub fn elevation(mut self, elevation: CardElevation) -> Self {
+        self.elevation = elevation;
+        self
+    }
+
+    pub fn elevated(mut self) -> Self {
+        self.elevation = CardElevation::Elevated;
+        self
+    }
+
+    pub fn subtle(mut self) -> Self {
+        self.elevation = CardElevation::Subtle;
+        self
+    }
+
+    pub fn hoverable(mut self, hoverable: bool) -> Self {
+        self.hoverable = hoverable;
+        self
     }
 
     pub fn header_action(mut self, action: impl IntoElement) -> Self {
@@ -44,6 +77,18 @@ impl Card {
     }
 
     pub fn render(self, theme: &Theme) -> Div {
+        let (bg, border) = match self.elevation {
+            CardElevation::Flat => (theme.surface, theme.border),
+            CardElevation::Subtle => (
+                Theme::mix_oklab(theme.surface, theme.bg, 0.5),
+                Theme::mix_oklab(theme.border, theme.surface, 0.4),
+            ),
+            CardElevation::Elevated => (
+                Theme::mix_oklab(theme.surface, 0xffffff, 0.04),
+                Theme::mix_oklab(theme.border, theme.accent, 0.15),
+            ),
+        };
+
         let mut card = div()
             .flex()
             .flex_col()
@@ -51,8 +96,18 @@ impl Card {
             .p_4()
             .rounded_lg()
             .border_1()
-            .border_color(rgb(theme.border))
-            .bg(rgb(theme.surface));
+            .border_color(rgb(border))
+            .bg(rgb(bg));
+
+        if self.elevation == CardElevation::Elevated {
+            card = card.shadow_md();
+        }
+
+        if self.hoverable {
+            card = card
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(Theme::mix_oklab(bg, 0xffffff, 0.06))));
+        }
 
         if self.title.is_some() || self.header_action.is_some() {
             let mut header = div().flex().justify_between().items_center();

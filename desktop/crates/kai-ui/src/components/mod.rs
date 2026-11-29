@@ -14,4 +14,5 @@ pub use card::Card;
 pub use input::TextInput;
 pub use modal::Modal;
 pub use notice::{NoticeBanner, NoticeKind};
+pub use rune_kit::{SortDir, TableColumn, TableState};
 pub use split_panel::{SplitDirection, SplitPanel};

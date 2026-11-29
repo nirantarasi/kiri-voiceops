@@ -11,17 +11,21 @@ pub mod container_detail;
 pub mod create_container;
 pub mod images_view;
 pub mod model;
+pub mod motion;
 pub mod overview;
 pub mod settings_view;
 mod shell;
+pub mod state_machine;
 pub mod theme;
 
 pub use command_palette::{CommandPalette, CommandPaletteAction};
 pub use container_detail::DetailTab;
 pub use create_container::{CreateContainerState, FocusedField, WorkloadPreset};
+pub use motion::KaiMotion;
 pub use shell::{
     ConfirmSelection, Dismiss, Notice, Refresh, SelectNext, SelectPrev, Services, Shell,
     ShellOptions, ShowContainers, ShowOverview, ShowSettings, ToggleCommandPalette, ToggleStopped,
     bind_keys,
 };
+pub use state_machine::{ActionEffect, ActionEvent, ActionState, step_action};
 pub use theme::ThemePreference;
