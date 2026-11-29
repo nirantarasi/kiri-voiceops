@@ -229,9 +229,44 @@ fn renders_both_sections_without_panicking() {
     });
     window.draw();
     window.update(|shell, _, cx| {
+        shell.show(Section::Images, cx);
+    });
+    window.draw();
+    window.update(|shell, _, cx| {
         shell.show(Section::Settings, cx);
     });
     window.draw();
+}
+
+#[test]
+fn images_view_renders_and_runs_image() {
+    let mut h = harness();
+    let s = services(&h);
+    let mut window = h
+        .app
+        .open_window(|window, cx| Shell::new(s, QUIET, window, cx));
+    h.app.run_until_parked();
+
+    window.update(|shell, _, cx| {
+        shell.show(Section::Images, cx);
+    });
+    window.draw();
+
+    window.read(|shell, _| {
+        assert_eq!(shell.section(), Section::Images);
+        assert_eq!(shell.images().len(), 2);
+    });
+
+    // Test running an image from image table
+    window.update(|shell, _, cx| {
+        shell.run_image("nginx:latest", cx);
+    });
+    window.draw();
+
+    window.read(|shell, _| {
+        assert!(shell.is_create_modal_open());
+        assert_eq!(shell.create_modal().unwrap().image, "nginx:latest");
+    });
 }
 
 #[test]
@@ -300,6 +335,137 @@ fn create_container_modal_opens_and_submits() {
 
     window.read(|shell, _| {
         assert!(shell.containers().iter().any(|c| c.name == "test-redis"));
+    });
+}
+
+#[test]
+fn create_container_modal_typing_and_editing() {
+    let mut h = harness();
+    let s = services(&h);
+    let mut window = h
+        .app
+        .open_window(|window, cx| Shell::new(s, QUIET, window, cx));
+    h.app.run_until_parked();
+
+    window.update(|shell, _, cx| {
+        shell.open_create_modal(cx);
+    });
+    window.draw();
+
+    window.read(|shell, _| {
+        assert!(shell.is_create_modal_open());
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.image, "nginx:latest");
+        assert_eq!(modal.focused_field, kai_ui::FocusedField::Image);
+    });
+
+    // 1. Clear characters using backspace
+    window.simulate_keystrokes("backspace");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.image, "nginx:lates");
+    });
+
+    // 2. Clear field completely with shortcut (secondary-backspace is Cmd+Backspace)
+    window.simulate_keystroke("secondary-backspace");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.image, "");
+    });
+
+    // 3. Type characters directly
+    window.simulate_keystroke("u");
+    window.simulate_keystroke("b");
+    window.simulate_keystroke("u");
+    window.simulate_keystroke("n");
+    window.simulate_keystroke("t");
+    window.simulate_keystroke("u");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.image, "ubuntu");
+    });
+
+    // Test cycling fields using Tab
+    window.simulate_keystrokes("tab");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.focused_field, kai_ui::FocusedField::Name);
+    });
+
+    // Test cycling fields using Down arrow
+    window.simulate_keystrokes("down");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.focused_field, kai_ui::FocusedField::HostPort);
+    });
+
+    // Test cycling fields using Up arrow
+    window.simulate_keystrokes("up");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.focused_field, kai_ui::FocusedField::Name);
+    });
+
+    // Test Cmd+A / secondary-a (Select All and copy to clipboard)
+    window.simulate_keystroke("secondary-a");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert!(modal.selected_all);
+        assert_eq!(modal.name, "web-1");
+    });
+
+    // Verify clipboard contains the selected field value
+    window.update(|_, _, cx| {
+        let copied = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied.as_deref(), Some("web-1"));
+    });
+
+    // Typing while selected_all replaces the whole field
+    window.simulate_keystroke("m");
+    window.simulate_keystroke("y");
+    window.simulate_keystroke("a");
+    window.simulate_keystroke("p");
+    window.simulate_keystroke("p");
+    window.read(|shell, _| {
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.name, "myapp");
+        assert!(!modal.selected_all);
+    });
+
+    // Test Cmd+C / secondary-c copies to clipboard
+    window.simulate_keystroke("secondary-c");
+    window.update(|_, _, cx| {
+        let copied = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied.as_deref(), Some("myapp"));
+    });
+
+    // Test dismissing with Escape
+    window.simulate_keystrokes("escape");
+    window.read(|shell, _| {
+        assert!(!shell.is_create_modal_open());
+    });
+}
+
+#[test]
+fn container_edit_modal_opens_and_prepopulates() {
+    let mut h = harness();
+    let s = services(&h);
+    let mut window = h
+        .app
+        .open_window(|window, cx| Shell::new(s, QUIET, window, cx));
+    h.app.run_until_parked();
+
+    window.update(|shell, _, cx| {
+        let container = shell.containers()[0].clone();
+        shell.open_edit_container_modal(&container, cx);
+    });
+    window.draw();
+
+    window.read(|shell, _| {
+        assert!(shell.is_create_modal_open());
+        let modal = shell.create_modal().unwrap();
+        assert_eq!(modal.name, "web");
+        assert!(modal.editing_container_id.is_some());
     });
 }
 

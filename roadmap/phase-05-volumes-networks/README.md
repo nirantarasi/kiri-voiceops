@@ -55,10 +55,10 @@ From real-world developer surveys and top issues on [docker/for-mac](https://git
   - `NetworkService`: Manages network topology, validates subnet CIDRs, checks host port availability.
 - **Adapters (`kai-adapter-kiri`)**:
   - Endpoints: `GET /volumes`, `POST /volumes/create`, `DELETE /volumes/{name}`, `POST /volumes/prune`, `GET /networks`, `POST /networks/create`, `DELETE /networks/{id}`, `POST /networks/{id}/connect`.
-- **Presentation (`kai-ui`)**:
-  - `VolumesView`: Volume cards with disk space consumed, container badge chips, "Prune Orphaned Volumes" button.
-  - `NetworksView`: Network topology table with IPAM subnets, connected container pill list, and "Connect Container" modal.
-  - `PortConflictModal`: Alert dialog showing conflicting process PID and suggesting alternative available port.
+- **Presentation (`kai-ui` via Rune Framework)**:
+  - `VolumesView`: Volume cards with real disk space consumed, container badge chips, "Prune Orphaned Volumes" button powered by `rune-kit`.
+  - `NetworksView`: Visual network topology rendered with **`rune-mermaid`** (graph of bridges, gateways, and attached container nodes with live IP indicators).
+  - `PortConflictModal`: Modal powered by `rune-core` state machine and `rune-edit` remapping input, showing conflicting process PID and suggesting alternative available port.
 
 ---
 
@@ -69,15 +69,15 @@ From real-world developer surveys and top issues on [docker/for-mac](https://git
   - [ ] Implement `VolumePort` in `kai-domain::ports`.
   - [ ] Implement `VolumeService` in `kai-application` with protection against deleting volumes attached to running containers.
   - [ ] Wire `/volumes` endpoints in `kai-adapter-kiri`.
-  - [ ] Build `VolumesView` in `kai-ui` with disk usage breakdown.
-  - [ ] Build `CreateVolumeModal` with name and driver selector.
+  - [ ] Build `VolumesView` in `kai-ui` using `rune-kit` with disk usage breakdown.
+  - [ ] Build `CreateVolumeModal` with `rune-edit` name and driver selector.
   - [ ] Build "Prune Unused Volumes" action with estimated disk space savings.
 - [ ] **3.2 Software-Defined Networks (`kai-domain::network`, `kai-application::networks`)**
   - [ ] Define `Network`, `NetworkId`, `NetworkDriver`, `IpamSubnet`.
   - [ ] Implement `NetworkPort` in `kai-domain::ports`.
   - [ ] Implement `NetworkService` in `kai-application`.
   - [ ] Wire `/networks` endpoints in `kai-adapter-kiri`.
-  - [ ] Build `NetworksView` in `kai-ui` displaying IP allocations, gateways, and driver tags.
+  - [ ] Build `NetworksView` in `kai-ui` displaying visual topology with `rune-mermaid`.
   - [ ] Build `CreateNetworkModal` with Bridge, Host, and custom subnet inputs.
   - [ ] Build `ConnectContainerModal` enabling attaching running containers without restarts.
 - [ ] **3.3 Port Conflict Detection & Resolution**

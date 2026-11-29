@@ -14,6 +14,7 @@
 pub mod container;
 pub mod engine;
 pub mod event;
+pub mod image;
 pub mod overview;
 pub mod ports;
 pub mod quick_action;
@@ -26,6 +27,7 @@ pub use container::{
 };
 pub use engine::{EngineEvent, EngineInfo};
 pub use event::DomainEvent;
+pub use image::ContainerImage;
 pub use overview::{
     AiSessionSummary, ContainerStatsSummary, ImageSummary, ModuleStatus, NetworkSummary,
     OverviewSnapshot, ResourceMetrics,

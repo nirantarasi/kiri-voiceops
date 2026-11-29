@@ -22,16 +22,17 @@ Redesign the existing Overview dashboard into an information-dense, dark-first d
 - **Application (`kai-application`)**:
   - `OverviewService`: Aggregates real container metrics, engine status, and domain events into `OverviewSnapshot`.
   - `SearchService`: Indexes 16 workspace destinations, active/stopped containers, and quick actions; provides multi-category search.
-- **Presentation (`kai-ui`)**:
+- **Presentation (`kai-ui` via Rune Framework)**:
   - `overview/` Modules:
     - `engine_card.rs`: Online/Offline pill, engine version, API version, OS/Arch, start engine trigger.
     - `container_card.rs`: Container counts and multi-segment proportional distribution bar with `View All (⌘2)`.
     - `resource_card.rs`: CPU, Memory, Disk stat dials + honest host telemetry inactive explanation.
     - `quick_actions.rs`: Action bar (`Refresh ⌘R`, `Start Engine`, `Toggle Stopped ⌘⇧A`, `Command Palette ⌘K`, `Containers ⌘2`).
-    - `running_containers.rs`: Compact running workloads table with inline Stop and Restart actions.
+    - `running_containers.rs`: Compact running workloads table with inline Stop, Restart, and Edit actions.
     - `recent_activity.rs`: Event icon status feed with relative timestamps (`ago()`).
     - `infra_ai_cards.rs`: Previews for Image Cache (P4), Networks (P5), and AI Workspace (P8).
-  - `command_palette.rs`: Centered spotlight modal with sliding window auto-scrolling past fold, `Enter` execution, and `Escape` dismissal.
+  - `command_palette.rs`: Centered spotlight modal powered by `rune::Latest` (debounced query cancellation), `rune-edit` text input, sliding window auto-scrolling, `Enter` execution, and `Escape` dismissal.
+  - `rune-motion`: 120Hz springs for cards, proportional distribution bars, and modal entrance/exit transitions.
 
 ---
 

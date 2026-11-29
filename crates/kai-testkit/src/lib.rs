@@ -150,7 +150,7 @@ impl ContainerRuntime for FakeRuntime {
             (ContainerAction::Start | ContainerAction::Restart | ContainerAction::Unpause, _) => {
                 ContainerState::Running
             }
-            (ContainerAction::Stop, _) => ContainerState::Exited,
+            (ContainerAction::Stop | ContainerAction::Kill, _) => ContainerState::Exited,
             (ContainerAction::Pause, _) => ContainerState::Paused,
         };
         let c = &mut s.containers[i];
@@ -224,6 +224,25 @@ impl ContainerRuntime for FakeRuntime {
             compose_project: None,
         });
         Ok(id)
+    }
+
+    fn list_images(&self) -> Result<Vec<kai_domain::ContainerImage>, RuntimeError> {
+        Ok(vec![
+            kai_domain::ContainerImage {
+                id: "sha256:1234567890abcdef1234567890abcdef".into(),
+                repository: "nginx".into(),
+                tag: "latest".into(),
+                size_bytes: 142 * 1024 * 1024,
+                created_unix: 1732800000,
+            },
+            kai_domain::ContainerImage {
+                id: "sha256:abcdef1234567890abcdef1234567890".into(),
+                repository: "redis".into(),
+                tag: "alpine".into(),
+                size_bytes: 38 * 1024 * 1024,
+                created_unix: 1732800000,
+            },
+        ])
     }
 }
 

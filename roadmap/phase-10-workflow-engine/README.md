@@ -28,10 +28,10 @@ Enable users to visually create, save, execute, and monitor automated multi-step
   - `WorkflowService`: Manages DAG compilation, topological sorting, dependency checks, and asynchronous step evaluation.
 - **Adapters (`crates/kai-workflow-engine`)**:
   - DAG executor supporting parallel branch execution (`futures::join_all`), retry policies, and timeout envelopes.
-- **Presentation (`kai-ui`)**:
-  - `WorkflowsView`: List of workflows, status of recent runs, Create Workflow button.
-  - `WorkflowCanvasView`: Visual node-based editor with connecting bezier edges and node property inspector.
-  - `WorkflowRunView`: Real-time node state highlighting (Pending, Running, Succeeded, Failed) with step output drawers.
+- **Presentation (`kai-ui` via Rune Framework)**:
+  - `WorkflowsView`: List of workflows, status of recent runs, Create Workflow button powered by `rune-kit`.
+  - `WorkflowCanvasView`: Visual node-based pipeline graph rendered directly via **`rune-mermaid`** (native GPU flowchart & state diagram renderers with zero WebView overhead) and node property inspector with `rune-edit`.
+  - `WorkflowRunView`: Real-time active node highlighting, spring transitions (`rune-motion`), and live step output stream.
 
 ---
 
@@ -52,11 +52,11 @@ Enable users to visually create, save, execute, and monitor automated multi-step
   - [ ] Add architecture test rule in `kai-testkit`.
 - [ ] **3.3 Application Layer (`kai-application::workflows`)**
   - [ ] Implement `WorkflowService` handling run lifecycles, checkpoints, and failure recovery.
-- [ ] **3.4 GPUI Presentation Layer (`kai-ui::workflows`)**
+- [ ] **3.4 Rune Presentation Layer (`kai-ui::workflows`)**
   - [ ] Promote `Workflows` sidebar item in `model.rs` from `Planned` to `Live`.
-  - [ ] Build `WorkflowsView` with run history table and trigger buttons.
-  - [ ] Build `WorkflowCanvasView` rendering nodes, connectors, and property editing drawers.
-  - [ ] Build live run visualizer with active node pulses and step log stream.
+  - [ ] Build `WorkflowsView` with run history table using `rune-kit` virtualized rows.
+  - [ ] Render visual DAG pipeline graphs using `rune-mermaid`.
+  - [ ] Build live run visualizer with active node pulses via `rune-motion` springs.
 - [ ] **3.5 Testkit & Verification**
   - [ ] Unit tests for parallel branch joins and step failure handling.
 

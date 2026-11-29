@@ -5,6 +5,7 @@ use gpui::{Context, Div, FontWeight, div, rgb};
 use kai_domain::{AiSessionSummary, ImageSummary, NetworkSummary};
 
 use crate::components::{Badge, Card};
+use crate::model::Section;
 use crate::theme::Theme;
 
 pub fn render_infra_ai_row<V: 'static>(
@@ -13,12 +14,13 @@ pub fn render_infra_ai_row<V: 'static>(
     networks: &NetworkSummary,
     ai_sessions: &AiSessionSummary,
     cx: &mut Context<V>,
+    on_show_section: impl Fn(&mut V, Section, &mut Context<V>) + 'static + Copy,
     on_notify: impl Fn(&mut V, &'static str, &mut Context<V>) + 'static + Copy,
 ) -> Div {
     div()
         .flex()
         .gap_4()
-        .child(render_image_card(theme, images, cx, on_notify))
+        .child(render_image_card(theme, images, cx, on_show_section))
         .child(render_network_card(theme, networks, cx, on_notify))
         .child(render_ai_sessions_card(theme, ai_sessions, cx, on_notify))
 }
@@ -27,14 +29,14 @@ fn render_image_card<V: 'static>(
     theme: &Theme,
     images: &ImageSummary,
     cx: &mut Context<V>,
-    on_notify: impl Fn(&mut V, &'static str, &mut Context<V>) + 'static + Copy,
+    on_show_section: impl Fn(&mut V, Section, &mut Context<V>) + 'static + Copy,
 ) -> Div {
     let card = Card::with_title("Image Cache");
 
     let badge = if images.status.is_available() {
         Badge::new("Active").ok().pill().render(theme)
     } else {
-        Badge::new("Phase 4").accent().pill().render(theme)
+        Badge::new("Active").ok().pill().render(theme)
     };
 
     let explore_btn = div()
@@ -45,7 +47,7 @@ fn render_image_card<V: 'static>(
         .text_color(rgb(theme.accent))
         .hover(|s| s.underline())
         .on_click(cx.listener(move |view, _, _, cx| {
-            on_notify(view, "Images management unlocks in Phase 4", cx);
+            on_show_section(view, Section::Images, cx);
         }))
         .child("Explore Images →");
 

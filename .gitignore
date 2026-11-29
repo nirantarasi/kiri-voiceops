@@ -7,6 +7,7 @@
 /guest/out/
 .wrangler/
 
+
 # Nix build symlinks
 result
 result-*
@@ -25,3 +26,4 @@ result-*
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+/rune/

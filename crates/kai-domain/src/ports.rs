@@ -21,6 +21,7 @@ use crate::container::{
 };
 use crate::engine::{EngineEvent, EngineInfo};
 use crate::event::DomainEvent;
+use crate::image::ContainerImage;
 
 /// Why a runtime port call failed, normalised across engines.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,6 +72,16 @@ pub trait ContainerRuntime: Send + Sync {
 
     /// Creates a container and returns its allocated ID.
     fn create_container(&self, req: &ContainerCreateRequest) -> Result<ContainerId, RuntimeError>;
+
+    /// Lists locally cached container images.
+    fn list_images(&self) -> Result<Vec<ContainerImage>, RuntimeError> {
+        Ok(Vec::new())
+    }
+
+    /// Removes a container image by ID or repo:tag.
+    fn remove_image(&self, _id: &str) -> Result<(), RuntimeError> {
+        Ok(())
+    }
 }
 
 /// The engine's stream of things happening.

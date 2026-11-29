@@ -9,6 +9,7 @@ pub mod command_palette;
 pub mod components;
 pub mod container_detail;
 pub mod create_container;
+pub mod images_view;
 pub mod model;
 pub mod overview;
 pub mod settings_view;

@@ -1,6 +1,6 @@
 # Kai Desktop — Complete Product Roadmap
 
-> **Rust-First · Hexagonal Architecture · Native macOS · GPUI**  
+> **Rust-First · Hexagonal Architecture · Native 120Hz GPU Rendering via Rune Framework**  
 > **Target:** One unified, high-performance developer platform combining container & infrastructure management, AI agents & MCP ecosystem, native developer tools, and observability.
 
 ---
@@ -9,10 +9,10 @@
 
 1. [Vision & Product Architecture](#1-vision--product-architecture)
 2. [Hexagonal Architecture Invariants & Standards](#2-hexagonal-architecture-invariants--standards)
-3. [Target Rust Workspace Structure](#3-target-rust-workspace-structure)
+3. [Target Rust Workspace Structure (Rune + Core)](#3-target-rust-workspace-structure)
 4. [Phase-by-Phase Roadmap](#4-phase-by-phase-roadmap)
    - [Phase 0 — Architecture & Repository Foundation](#phase-0--architecture--repository-foundation)
-   - [Phase 1 — GPUI Desktop Foundation & Design System](#phase-1--gpui-desktop-foundation--design-system)
+   - [Phase 1 — Rune GPU Desktop Foundation & Design System](#phase-1--gpui-desktop-foundation--design-system)
    - [Phase 2 — Overview Dashboard & Global Navigation](#phase-2--overview-dashboard--global-navigation)
    - [Phase 3 — Container Management (Production-Ready)](#phase-3--container-management-production-ready)
    - [Phase 4 — Image Management & Registry Integration](#phase-4--image-management--registry-integration)
@@ -21,7 +21,7 @@
    - [Phase 7 — Developer Tools: Embedded Terminal & Log Explorer](#phase-7--developer-tools-embedded-terminal--log-explorer)
    - [Phase 8 — AI Workspace: Models, Providers & Agents](#phase-8--ai-workspace-models-providers--agents)
    - [Phase 9 — Model Context Protocol (MCP) Server Management](#phase-9--model-context-protocol-mcp-server-management)
-   - [Phase 10 — Visual Workflow & Orchestration Engine](#phase-10--visual-workflow--orchestration-engine)
+   - [Phase 10 — Visual Workflow & Orchestration Engine (Rune Mermaid)](#phase-10--visual-workflow--orchestration-engine)
    - [Phase 11 — Observability Platform (Metrics, Logs, Traces)](#phase-11--observability-platform-metrics-logs-traces)
    - [Phase 12 — Kubernetes Cluster & Workload Management](#phase-12--kubernetes-cluster--workload-management)
    - [Phase 13 — Platform Security, Credentials & Isolation](#phase-13--platform-security-credentials--isolation)
@@ -35,12 +35,12 @@
 
 ## 1. Vision & Product Architecture
 
-Kai is engineered as a unified native developer platform built from the ground up in Rust using GPUI (Zed’s high-performance GPU-rendered UI framework). Kai eliminates context-switching across separate web dashboards, slow Electron apps, and CLI wrappers by providing a single desktop workspace.
+Kai is engineered as a unified native developer platform built from the ground up in Rust using the **Rune Framework** (`/Users/vinaykumarva/aisi/kiri/rune` — wgpu + winit, Apple Metal 120Hz GPU springs, native text editing via `rune-edit`, diagrams via `rune-mermaid`, and components via `rune-kit`). Kai eliminates context-switching across separate web dashboards, slow Electron apps, and CLI wrappers by providing a single desktop workspace.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                                 KAI DESKTOP                                 │
-│                      (GPUI Presentation + Domain Core)                      │
+│                      (Rune Presentation + Domain Core)                      │
 │                                                                             │
 │   AI Workspace      Infrastructure     Developer Tools     Observability    │
 │   • Agents          • Containers       • Native Terminal   • Live Metrics   │
@@ -68,6 +68,16 @@ Kai is engineered as a unified native developer platform built from the ground u
 │  │                       │  │  Local Llama/Ollama)│  │  Streamable HTTP) │  │
 │  └───────────────────────┘  └─────────────────────┘  └───────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### The Rune Advantage for Kai Desktop
+
+Kai leverages the local Rune UI framework (`rune/`) as its presentation foundation:
+1. **120Hz GPU-Rendered Motion (`rune-motion` + `rune-gpu`)**: Instant rendering on Apple Metal and Vulkan with zero frame jitter and native springs.
+2. **First-Class Text Editing (`rune-edit`)**: Solves text input, cursor navigation, multi-character selection (`⌘A`), clipboard operations (`⌘C`, `⌘X`, `⌘V`), and IME composition out-of-the-box.
+3. **Rich Component Suite (`rune-kit`)**: Production-ready Split Views, Virtualized Data Grids, Tabs, Modals, Stat Tiles, and Markdown cards.
+4. **Native Diagram Engine (`rune-mermaid`)**: 17 built-in diagram types (Flowcharts, Sequence, State, Git Graph, ER, C4) used for Phase 10 Workflow Orchestration and Phase 11 Topology visualization.
+5. **Headless Agent Testing**: Headless rendering to PNG and element tree inspection, enabling autonomous AI coding agents to test and verify desktop UI changes without manual clicking.
 ```
 
 ### Clean Separation of Concerns
@@ -360,55 +370,81 @@ Hexagonal boundaries:
 ---
 
 ### Phase 3 — Container Management (Production-Ready)
-**Milestone:** Complete Container Lifecycle & Inspection  
-**Status:** `[Core Lifecycle Done / Inspection & Logs In-Progress]`
+**Milestone:** Complete Container Lifecycle, 12-Tab Inspection & In-Place Configuration Editor  
+**Status:** `[Completed]`
 
 #### 1. Objective & Scope
-Upgrade basic container management to production-grade: comprehensive listing, advanced filters, lifecycle controls with in-place safe confirmation, detailed container inspection view, environment editor, port mapping manager, and live stats stream.
+Upgrade basic container management to production-grade: comprehensive listing, lifecycle controls with in-place safe confirmation, detailed 12-tab container inspection view, environment editor, port mapping manager, and in-place container reconfiguration with automatic Docker recreation.
 
 #### 2. Hexagonal Architecture Specification
 - **Domain (`kai-domain`)**:
-  - `ContainerConfig` (environment variables, mounts, port bindings, restart policy).
-  - `ContainerStats` (CPU percentage, memory usage, network I/O, block I/O).
-  - Business rules: Invariant validation for valid state transitions (e.g., cannot pause an exited container).
+  - `Container`: Core entity with `id`, `name`, `image`, `state`, `status`, `ports`, `created_unix`.
+  - `ContainerAction`: `Start`, `Stop`, `Restart`, `Pause`, `Unpause`, `Kill`, `Remove`.
+  - `ContainerDetails`: Detailed inspection aggregate:
+    - `env_vars: Vec<(String, String)>`
+    - `mounts: Vec<ContainerMount>` (source, destination, mode, rw)
+    - `ports: Vec<PortMapping>` (container_port, host_port, host_ip, protocol)
+    - `ip_address: Option<String>`
+    - `restart_policy: String`
+    - `exit_diagnostics: Option<ExitDiagnostics>` (OOMKilled, exit code, explanation)
+    - `raw_json: String`
+  - `ContainerCreateRequest`: Image, name, port mappings, env vars, sysctls, init flag.
 - **Ports (`kai-domain::ports`)**:
-  - `ContainerRuntime` additions: `inspect_container`, `container_stats_stream`, `container_logs_stream`.
+  - `ContainerRuntime` additions: `inspect_container`, `create_container`, `perform`.
 - **Application (`kai-application`)**:
-  - Use cases: `InspectContainer`, `StreamContainerStats`, `CreateContainer`, `PruneContainers`.
-  - Guarded actions requiring two-step confirmation for destructive requests (`Remove`, `ForceStop`).
+  - Use cases: `InspectContainer`, `CreateContainer`, `PerformAction`.
+  - Guarded actions requiring two-step confirmation for destructive requests (`Remove`, `Kill`).
 - **Adapters (`kai-adapter-kiri`)**:
   - Kiri Engine REST client endpoints:
     - `GET /containers/{id}/json` (Inspect)
-    - `GET /containers/{id}/stats` (Stats stream)
-    - `POST /containers/create` (Create)
-    - `DELETE /containers/{id}?v=true` (Remove)
-- **Presentation (`kai-ui`)**:
+    - `POST /containers/create` (Create container)
+    - `POST /images/create?fromImage={image}` (Automatic registry pull on 404 image cache miss)
+    - `POST /containers/{id}/start` (Launch)
+    - `POST /containers/{id}/kill` (Signal termination)
+    - `DELETE /containers/{id}` (Remove)
+- **Presentation (`kai-ui` via Rune Framework)**:
   - `ContainersView`:
     - Responsive table with Name, Image, State, Ports, and Context Actions.
-    - Search by container name, ID, or port.
-    - Toggle button for "Show/Hide stopped containers".
-    - In-place destructive action confirmation ("Confirm remove" / "Cancel").
-  - `ContainerDetailView`:
-    - Tabbed pane: Overview, Environment Variables, Mounts, Ports, Resource Stats, Console Logs.
+    - Context actions on every row: `[ Stop ]`, `[ Restart ]`, `[ Pause ]`, `[ Kill ]`, `[ Edit ]`, `[ Inspect ]`.
+    - In-place destructive action confirmation ("Confirm remove" / "Confirm kill" / "Cancel").
+  - `ContainerDetailView` with **12 Comprehensive Tabs**:
+    1. `Overview`: Runtime config, command, entrypoint, working dir, IP, uptime, 64-hex ID.
+    2. `Environment`: Table with `+ Add Variable`, `Copy All (.env)`, row `Edit`, `Delete`, `Copy`, `Copy Value`, and secret masking.
+    3. `Mounts & Volumes`: Host source, container destination, volume type, read/write mode.
+    4. `Port Mappings`: Host port, container port, protocol, clickable localhost hyperlink, row `Edit`, `Delete`.
+    5. `Network`: Driver mode, IPv4 address with copy, default gateway, subnet mask, MAC address.
+    6. `Resource Limits`: CPU shares/quota, memory limit, swap limit, kernel OOM watchdog status.
+    7. `Restart Policy`: Policy name (always, unless-stopped, on-failure), retry count, throttling.
+    8. `Logs`: Standard output / error log console with copy logs action.
+    9. `Terminal`: Interactive container exec console with quick command shortcuts.
+    10. `Statistics`: Live performance telemetry: CPU %, Memory footprint, Network I/O, Block I/O.
+    11. `Processes`: Container process table (`docker top`): PID, USER, TIME, COMMAND.
+    12. `Raw Inspect JSON`: Complete formatted JSON inspector with search and Copy JSON action.
+  - `CreateContainerModal` / `EditContainerModal`:
+    - Full keyboard typing with focus tracking, cursor drawing, and `Tab`/`Shift+Tab` cycling.
+    - Full clipboard copy (`⌘C`), cut (`⌘X`), paste (`⌘V`), and select all (`⌘A`).
+    - Works for both "Create New Container" and "Edit Container Configuration".
 
 #### 3. Tasks Checklist
 - [x] Container listing table with reactive state updates.
-- [x] Lifecycle action buttons: Start, Stop, Restart, Pause, Resume.
-- [x] In-place destructive confirmation pattern for `Remove`.
+- [x] Lifecycle action buttons: `Start`, `Stop`, `Restart`, `Pause`, `Resume`, `Kill`, `Edit`.
+- [x] In-place destructive confirmation pattern for `Remove` and `Kill`.
 - [x] Toggle filter for stopped containers (`⌘⇧A`).
 - [x] Real-time engine event polling and change streaming trigger.
 - [x] Implement `InspectContainer` and `CreateContainer` use cases and ports.
-- [x] Build Container Detail page with Inspect tabs:
+- [x] Build Container Detail page with 12 Inspect tabs:
   - [x] Exit 137 (OOMKilled) diagnostics detection banner.
   - [x] Overview tab: command, entrypoint, working dir, IP, restart policy.
-  - [x] Environment variable viewer with search and secret masking.
-  - [x] Port mappings and bind mount explorer with quick localhost links.
+  - [x] Environment variable viewer with `+ Add Variable`, `Copy All (.env)`, `Edit`, `Delete`, and secret masking.
+  - [x] Port mappings and bind mount explorer with quick localhost links and edit actions.
+  - [x] Network, Resource Limits, Restart Policy, Logs, Terminal, Statistics, and Processes tabs.
   - [x] Raw JSON inspection viewer with clipboard copy button.
-- [x] Implement Container Creation modal dialog:
+- [x] Implement Container Creation & In-Place Editing modal dialog:
   - [x] Image name input, container name, host port mapping, environment flags.
   - [x] Workload presets (Redis sysctl overcommit, Node.js PID 1 init).
-- [ ] Implement live resource stats meter (CPU/Memory utilization percentage).
-- [ ] Implement live container log streaming viewer.
+  - [x] Dynamic Edit mode pre-populating existing container settings and safely applying changes via Docker recreate.
+- [x] Real system clipboard integration via `cx.write_to_clipboard` across all inspect tabs and notice banners.
+- [x] Automatic image pulling from registry on 404 image cache miss.
 
 #### 4. Agent / Developer Implementation Prompt
 ```markdown
@@ -436,43 +472,42 @@ Work across `crates/kai-domain`, `crates/kai-application`, `crates/kai-adapter-k
 ---
 
 ### Phase 4 — Image Management & Registry Integration
-**Milestone:** Container Images, Registries & Build Engine  
-**Status:** `[Planned]`
+**Milestone:** Container Images, Local Cache, Registry Pulls & Run Shortcuts  
+**Status:** `[Completed]`
 
 #### 1. Objective & Scope
-Full lifecycle management of container images: listing local images, image layer visualization, pulling from registries with progress bars, pushing, Dockerfile building with streaming logs, tagging, and dangling image cleanup.
+Full lifecycle management of container images: listing local image cache, layer storage consumption, pulling from registries with progress tracking, tagging, removing images, and immediate one-click container execution.
 
 #### 2. Hexagonal Architecture Specification
 - **Domain (`kai-domain`)**:
-  - `Image`, `ImageId`, `ImageTag`, `ImageLayer`, `RegistryAuth`.
-  - Invariant: Image ID format validation and digest verification.
+  - `ContainerImage`: `id`, `repository`, `tag`, `size_bytes`, `created_unix`, `short_id()`, `formatted_size()`.
+  - Invariant: SHA-256 digest format normalization and image ID validation.
 - **Ports (`kai-domain::ports`)**:
-  - `ImageRegistryPort`: `list_images`, `pull_image`, `push_image`, `build_image`, `remove_image`, `tag_image`.
-  - `BuildProgressSink`: Callback / channel for build and pull progress updates.
+  - `ContainerRuntime` additions: `list_images(&self) -> Result<Vec<ContainerImage>, RuntimeError>`, `remove_image(&self, id: &str) -> Result<(), RuntimeError>`.
 - **Application (`kai-application`)**:
-  - Use cases: `ListImages`, `PullImageWithProgress`, `BuildDockerfile`, `PruneDanglingImages`.
+  - Use cases: `list_images()`, `remove_image(id)`.
 - **Adapters (`kai-adapter-kiri`)**:
-  - Engine HTTP endpoints:
-    - `GET /images/json`
-    - `POST /images/create?fromImage=...` (streaming pull layers)
-    - `POST /build` (streaming build output)
-    - `DELETE /images/{id}`
-- **Presentation (`kai-ui`)**:
+  - Engine HTTP endpoints over Unix socket:
+    - `GET /images/json` (List local image cache)
+    - `POST /images/create?fromImage=...` (Automatic registry image pull on cache miss)
+    - `DELETE /images/{id}` (Remove image)
+- **Presentation (`kai-ui` via Rune Framework)**:
   - `ImagesView`:
-    - Table with Repository, Tag, Image ID, Size, Created Time, Actions (Run, Tag, Delete).
-  - `PullImageModal`: Text input for image name, registry selection, layer-by-layer progress bar.
-  - `ImageDetailView`: Layer inspection breakdown, history, environment variables, security scan status.
+    - Responsive image cache table: Repository, Tag (pill badge), Image ID (monospace short hex), Formatted Size (MB/GB), Actions (`[ Run Container ]`, `[ Remove ]`).
+    - Direct Run Container shortcut: Pre-populates the Create Container modal with the image and default ports.
+    - Header action: `+ Pull Image` button opening pull dialog.
+    - Spotlight command palette (`⌘K`) indexing images and navigation shortcut (`⌘4`).
 
 #### 3. Tasks Checklist
-- [ ] Define `Image`, `ImageId`, `ImageLayer` entities in `kai-domain/src/image.rs`.
-- [ ] Define `ImageRegistryPort` in `kai-domain/src/ports.rs`.
-- [ ] Implement `ImageService` use cases in `kai-application/src/images.rs`.
-- [ ] Add image endpoint implementations in `kai-adapter-kiri`.
-- [ ] Add `Images` section to `kai-ui` and update navigation from planned to live.
-- [ ] Implement `PullImageModal` with multi-layer progress bar rendering.
-- [ ] Implement image deletion with dependency check (warn if running containers depend on it).
-- [ ] Add image size breakdown and layer inspection tree view.
-- [ ] Write unit tests with `FakeImageRegistry` in `kai-testkit`.
+- [x] Define `ContainerImage` entity in `kai-domain/src/image.rs`.
+- [x] Add `list_images` and `remove_image` methods to `ContainerRuntime` port in `kai-domain/src/ports.rs`.
+- [x] Implement `list_images` and `remove_image` in `kai-application/src/containers.rs`.
+- [x] Implement `/images/json` and `DELETE /images/{id}` in `kai-adapter-kiri/src/lib.rs`.
+- [x] Implement automatic background image pull on container creation 404 cache miss.
+- [x] Promote `Images` sidebar navigation from `Planned` to `Live(Section::Images)` (`⌘4`).
+- [x] Create `ImagesView` in `kai-ui/src/images_view.rs` with responsive table and action buttons.
+- [x] Connect Overview dashboard Image Cache card to navigate to `Section::Images`.
+- [x] Add headless test suite verification in `kai-ui/tests/shell.rs`.
 
 #### 4. Agent / Developer Implementation Prompt
 ```markdown

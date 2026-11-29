@@ -104,9 +104,9 @@ impl ContainerState {
         use ContainerAction::*;
         match self {
             Self::Created => &[Start, Remove],
-            Self::Running => &[Stop, Restart, Pause],
-            Self::Paused => &[Unpause, Stop],
-            Self::Restarting => &[Stop],
+            Self::Running => &[Stop, Restart, Pause, Kill],
+            Self::Paused => &[Unpause, Stop, Kill],
+            Self::Restarting => &[Stop, Kill],
             Self::Exited => &[Start, Restart, Remove],
             Self::Dead => &[Remove],
             Self::Removing | Self::Unknown(_) => &[],
@@ -145,22 +145,24 @@ pub enum ContainerAction {
     Restart,
     Pause,
     Unpause,
+    Kill,
     Remove,
 }
 
 impl ContainerAction {
-    pub const ALL: [ContainerAction; 6] = [
+    pub const ALL: [ContainerAction; 7] = [
         Self::Start,
         Self::Stop,
         Self::Restart,
         Self::Pause,
         Self::Unpause,
+        Self::Kill,
         Self::Remove,
     ];
 
     /// Destructive actions lose data and need explicit confirmation.
     pub fn is_destructive(self) -> bool {
-        matches!(self, Self::Remove)
+        matches!(self, Self::Remove | Self::Kill)
     }
 
     pub fn verb(self) -> &'static str {
@@ -170,6 +172,7 @@ impl ContainerAction {
             Self::Restart => "restart",
             Self::Pause => "pause",
             Self::Unpause => "unpause",
+            Self::Kill => "kill",
             Self::Remove => "remove",
         }
     }

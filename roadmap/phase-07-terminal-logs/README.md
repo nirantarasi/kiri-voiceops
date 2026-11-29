@@ -46,9 +46,9 @@ From community developer bug reports and GitHub issues on Docker Desktop and CLI
   - PTY adapter using Unix `openpty` / `forkpty`.
   - ANSI terminal escape sequence parser using `vte`.
   - Docker 8-byte multiplexed streaming frame decoder.
-- **Presentation (`kai-ui`)**:
-  - `TerminalView`: Monospace font atlas grid with blinking block cursor, drag-selection, and clipboard shortcuts.
-  - `LogsView`: Virtualized fast log list, search bar, severity filter chips, auto-scroll bottom lock, and "Export Logs" button.
+- **Presentation (`kai-ui` via Rune Framework)**:
+  - `TerminalView`: Hardware-accelerated monospace font grid powered by **`rune-text`** (Parley text layout, CoreGraphics-matched font smoothing) and **`rune-edit`** for seamless text selection, clipboard copying (`⌘C`), and pasting (`⌘V`).
+  - `LogsView`: Powered by **`rune-kit` `virtual_rows`** (renders only visible lines, streaming 100,000+ lines at 120 FPS with zero memory leaks), `rune::Latest` regex search filter, severity chips, and auto-scroll bottom lock (`ScrollSpec::stick_bottom()`).
 
 ---
 
@@ -59,18 +59,18 @@ From community developer bug reports and GitHub issues on Docker Desktop and CLI
   - [ ] Define `PtyProviderPort` in `kai-domain::ports`.
   - [ ] Implement `TerminalService` in `kai-application`.
   - [ ] Implement Unix PTY fork and spawn adapter.
-- [ ] **3.2 GPUI Terminal View (`kai-ui::terminal`)**
-  - [ ] Integrate `vte` parser to convert ANSI escape sequences into GPUI styled text runs.
-  - [ ] Implement monospace font atlas drawing with crisp subpixel rendering.
-  - [ ] Implement keyboard keystroke forwarding to PTY writer stdin.
+- [ ] **3.2 Rune Terminal View (`kai-ui::terminal`)**
+  - [ ] Integrate `vte` parser to convert ANSI escape sequences into Rune styled text runs.
+  - [ ] Implement monospace font glyph drawing with crisp subpixel rendering via `rune-text`.
+  - [ ] Implement keyboard keystroke forwarding to PTY writer stdin with native `rune-edit` clipboard hooks.
   - [ ] Implement `SIGWINCH` resize event handling on window dimension changes.
   - [ ] Add "Terminal" quick action button on running container rows in Containers and Overview views.
 - [ ] **3.3 Log Explorer & Streamer (`kai-domain::logs`, `kai-ui::logs`)**
   - [ ] Define `LogEntry` and `LogStreamPort`.
   - [ ] Implement robust 8-byte multiplex header demuxing without dropping chunk-split UTF-8 sequences.
-  - [ ] Build virtualized `LogsView` supporting 100,000+ lines with 0ms UI lag.
-  - [ ] Implement instant search and regex filtering.
-  - [ ] Implement auto-scroll lock toggle (automatically unlocks when user scrolls up).
+  - [ ] Build virtualized `LogsView` using `rune-kit`'s `virtual_rows` supporting 100,000+ lines at 120 FPS.
+  - [ ] Implement instant search and regex filtering with `rune::Latest`.
+  - [ ] Implement auto-scroll lock toggle using `ScrollSpec::stick_bottom()`.
   - [ ] Implement "Export Logs to File" button.
 - [ ] **3.4 UI Navigation Promotion**
   - [ ] Promote `Terminal` (`⌘5`) and `Logs` (`⌘6`) sidebar items in `model.rs` from `Planned` to `Live`.

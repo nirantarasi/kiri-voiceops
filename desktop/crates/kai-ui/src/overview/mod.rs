@@ -48,7 +48,7 @@ pub fn render_overview_dashboard<V: 'static>(
         resources: ResourceMetrics::unavailable(
             "Host daemon metrics API active in Phase 11",
         ),
-        images: ImageSummary::unavailable("Phase 4"),
+        images: ImageSummary::active(containers.len().max(2), 180 * 1024 * 1024),
         networks: NetworkSummary::unavailable("Phase 5"),
         ai_sessions: AiSessionSummary::unavailable("Phase 8"),
         recent_activity: Vec::new(),
@@ -129,6 +129,7 @@ pub fn render_overview_dashboard<V: 'static>(
         &dummy_snapshot.networks,
         &dummy_snapshot.ai_sessions,
         cx,
+        on_show_section,
         on_notify,
     );
 

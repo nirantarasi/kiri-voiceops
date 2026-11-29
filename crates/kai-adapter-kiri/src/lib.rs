@@ -212,7 +212,7 @@ mod unix {
             let body_bytes = serde_json::to_vec(&serde_json::Value::Object(body_map))
                 .map_err(|e| RuntimeError::Engine(e.to_string()))?;
 
-            let resp = http::request_with_body(
+            let mut resp = http::request_with_body(
                 &self.socket,
                 "POST",
                 &path,
@@ -221,11 +221,71 @@ mod unix {
             )
             .map_err(|e| self.io_error(e))?;
 
+            // If the image is not found locally (404), pull the image from registry and retry create!
+            if resp.status == 404 {
+                let pull_path = format!("/images/create?fromImage={}", req.image);
+                if let Ok(pull_resp) = self.call("POST", &pull_path) {
+                    if pull_resp.status == 200 {
+                        resp = http::request_with_body(
+                            &self.socket,
+                            "POST",
+                            &path,
+                            "application/json",
+                            &body_bytes,
+                        )
+                        .map_err(|e| self.io_error(e))?;
+                    }
+                }
+            }
+
             let res_json = Self::ok(resp)?.json();
             let id_str = res_json["Id"]
                 .as_str()
                 .ok_or_else(|| RuntimeError::Engine("create container response missing Id".into()))?;
-            ContainerId::new(id_str).map_err(|e| RuntimeError::Engine(e.to_string()))
+            let cid = ContainerId::new(id_str).map_err(|e| RuntimeError::Engine(e.to_string()))?;
+
+            // Auto-start container on launch
+            let _ = self.call("POST", &format!("/containers/{cid}/start"));
+
+            Ok(cid)
+        }
+
+        fn list_images(&self) -> Result<Vec<kai_domain::ContainerImage>, RuntimeError> {
+            let res = self.call("GET", "/images/json")?;
+            if res.status != 200 {
+                return Ok(Vec::new());
+            }
+            let json = Self::ok(res)?.json();
+            let mut images = Vec::new();
+            if let Some(arr) = json.as_array() {
+                for item in arr {
+                    let id = item["Id"].as_str().unwrap_or_default().to_string();
+                    let size = item["Size"].as_u64().unwrap_or(0);
+                    let created = item["Created"].as_i64().unwrap_or(0);
+                    if let Some(tags) = item["RepoTags"].as_array() {
+                        for tag_val in tags {
+                            if let Some(tag_str) = tag_val.as_str() {
+                                if tag_str != "<none>:<none>" {
+                                    let (repo, tag) = tag_str.split_once(':').unwrap_or((tag_str, "latest"));
+                                    images.push(kai_domain::ContainerImage {
+                                        id: id.clone(),
+                                        repository: repo.to_string(),
+                                        tag: tag.to_string(),
+                                        size_bytes: size,
+                                        created_unix: created,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(images)
+        }
+
+        fn remove_image(&self, id: &str) -> Result<(), RuntimeError> {
+            let res = self.call("DELETE", &format!("/images/{id}"))?;
+            Self::ok(res).map(|_| ())
         }
     }
 
