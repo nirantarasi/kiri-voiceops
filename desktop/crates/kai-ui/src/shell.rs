@@ -14,8 +14,8 @@ use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, FocusHandle, FontWeight, KeyBinding, SharedString,
-    Stateful, Subscription, Task, Window, actions, div, px, rgb,
+    AnyElement, App, ClipboardItem, Context, Div, ElementId, FocusHandle, FontWeight, KeyBinding,
+    KeyDownEvent, SharedString, Stateful, Subscription, Task, Window, actions, div, px, rgb,
 };
 use kai_application::{
     ActivityFeed, ContainerActionRequest, ContainerList, ContainerService, EngineService,
@@ -39,6 +39,7 @@ actions!(
         Refresh,
         ShowOverview,
         ShowContainers,
+        ShowImages,
         ShowSettings,
         ToggleStopped,
         ToggleCommandPalette,
@@ -57,6 +58,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-r", Refresh, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-1", ShowOverview, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-2", ShowContainers, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-4", ShowImages, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-3", ShowSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-,", ShowSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-shift-a", ToggleStopped, Some(KEY_CONTEXT)),
@@ -116,6 +118,7 @@ pub struct Shell {
     section: Section,
     status: Option<EngineStatus>,
     list: ContainerList,
+    images: Vec<kai_domain::ContainerImage>,
     show_stopped: bool,
     busy: HashSet<ContainerId>,
     confirming: Option<(ContainerId, ContainerAction)>,
@@ -172,6 +175,7 @@ impl Shell {
             section: Section::Overview,
             status: None,
             list: ContainerList::default(),
+            images: Vec::new(),
             show_stopped: true,
             busy: HashSet::new(),
             confirming: None,
@@ -244,23 +248,28 @@ impl Shell {
         }
         let service = self.services.containers.clone();
         self.refreshing = Some(cx.spawn(async move |this, cx| {
-            let (status, list) = cx
+            let (status, list, images) = cx
                 .background_spawn(async move {
                     let status = service.engine_status();
-                    let list = match status {
-                        EngineStatus::Connected(_) => service
-                            .list_containers(ListContainers {
-                                include_stopped: true,
-                            })
-                            .map_err(|e| e.to_string()),
-                        EngineStatus::Unreachable(_) => Ok(ContainerList::default()),
+                    let (list, images) = match status {
+                        EngineStatus::Connected(_) => {
+                            let l = service
+                                .list_containers(ListContainers {
+                                    include_stopped: true,
+                                })
+                                .map_err(|e| e.to_string());
+                            let img = service.list_images().unwrap_or_default();
+                            (l, img)
+                        }
+                        EngineStatus::Unreachable(_) => (Ok(ContainerList::default()), Vec::new()),
                     };
-                    (status, list)
+                    (status, list, images)
                 })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.refreshing = None;
                 s.status = Some(status);
+                s.images = images;
                 match list {
                     Ok(list) => s.list = list,
                     Err(e) => s.notice = Some(Notice::Failed(e)),
@@ -332,6 +341,40 @@ impl Shell {
         &self.list.containers
     }
 
+    pub fn images(&self) -> &[kai_domain::ContainerImage] {
+        &self.images
+    }
+
+    pub fn run_image(&mut self, image_name: &str, cx: &mut Context<Self>) {
+        let mut modal = CreateContainerState::default();
+        modal.image = image_name.to_string();
+        self.create_modal = Some(modal);
+        cx.notify();
+    }
+
+    pub fn delete_image(&mut self, id: &str, cx: &mut Context<Self>) {
+        let service = self.services.containers.clone();
+        let id = id.to_string();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { service.remove_image(&id) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(()) => {
+                        s.notice = Some(Notice::Done("Removed container image".into()));
+                        s.refresh(cx);
+                    }
+                    Err(e) => {
+                        s.notice = Some(Notice::Failed(format!("Failed to remove image: {e}")));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn is_refreshing(&self) -> bool {
         self.refreshing.is_some()
     }
@@ -378,21 +421,56 @@ impl Shell {
         cx.notify();
     }
 
+    pub fn is_create_modal_open(&self) -> bool {
+        self.create_modal.is_some()
+    }
+
+    pub fn create_modal(&self) -> Option<&CreateContainerState> {
+        self.create_modal.as_ref()
+    }
+
+    pub fn open_edit_container_modal(&mut self, container: &Container, cx: &mut Context<Self>) {
+        self.create_modal = Some(CreateContainerState::for_edit(container));
+        cx.notify();
+    }
+
     pub fn submit_create_container(&mut self, req: ContainerCreateRequest, cx: &mut Context<Self>) {
         let service = self.services.containers.clone();
+        let editing_id = self.create_modal.as_ref().and_then(|m| m.editing_container_id.clone());
+        let to_stop_remove = editing_id.clone();
+
         cx.spawn(async move |this, cx| {
             let res = cx
-                .background_spawn(async move { service.create_container(&req) })
+                .background_spawn(async move {
+                    if let Some(old_id) = &to_stop_remove {
+                        let _ = service.perform_action(kai_application::ContainerActionRequest {
+                            id: old_id.clone(),
+                            action: ContainerAction::Stop,
+                            confirmed: false,
+                        });
+                        let _ = service.perform_action(kai_application::ContainerActionRequest {
+                            id: old_id.clone(),
+                            action: ContainerAction::Remove,
+                            confirmed: true,
+                        });
+                    }
+                    service.create_container(&req)
+                })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.create_modal = None;
                 match res {
                     Ok(id) => {
-                        s.notice = Some(Notice::Done(format!("Created container {}", id.short())));
+                        let msg = if editing_id.is_some() {
+                            format!("Updated container {} configuration", id.short())
+                        } else {
+                            format!("Created container {}", id.short())
+                        };
+                        s.notice = Some(Notice::Done(msg));
                         s.refresh(cx);
                     }
                     Err(e) => {
-                        s.notice = Some(Notice::Failed(format!("Failed to create container: {e}")));
+                        s.notice = Some(Notice::Failed(format!("Failed to save container: {e}")));
                     }
                 }
                 cx.notify();
@@ -448,6 +526,8 @@ impl Shell {
                     self.show(Section::Overview, cx);
                 } else if dest == "nav:containers" {
                     self.show(Section::Containers, cx);
+                } else if dest == "nav:images" {
+                    self.show(Section::Images, cx);
                 } else if dest == "nav:settings" {
                     self.show(Section::Settings, cx);
                 } else {
@@ -672,6 +752,14 @@ impl Shell {
                     },
                 )),
             );
+        } else if self.section == Section::Images {
+            right = right.child(
+                button(theme, "pull-image-btn".into(), "+ Pull Image", false).on_click(
+                    cx.listener(|s, _, _, cx| {
+                        s.open_create_modal(cx);
+                    }),
+                ),
+            );
         }
         let search_btn = div()
             .id("header-search-btn")
@@ -724,6 +812,24 @@ impl Shell {
                         .text_color(rgb(theme.muted))
                         .child("Your development workspace at a glance"),
                 )
+        } else if self.section == Section::Images {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .child(
+                    div()
+                        .text_xl()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(theme.text))
+                        .child("Images"),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(theme.muted))
+                        .child("Local container image cache and registry downloads"),
+                )
         } else {
             div()
                 .flex()
@@ -769,18 +875,41 @@ impl Shell {
                 .bg(Theme::tint(colour, 0x1f))
                 .text_sm()
                 .text_color(rgb(theme.text))
-                .child(div().flex_1().min_w(px(0.)).child(text))
+                .child(div().flex_1().min_w(px(0.)).child(text.clone()))
                 .child(
                     div()
-                        .id("dismiss")
-                        .px_1()
-                        .cursor_pointer()
-                        .text_color(rgb(theme.muted))
-                        .child("✕")
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.notice = None;
-                            cx.notify();
-                        })),
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("copy-notice-btn")
+                                .px_1()
+                                .cursor_pointer()
+                                .text_xs()
+                                .text_color(rgb(theme.muted))
+                                .hover(|s| s.text_color(rgb(theme.text)))
+                                .on_click(cx.listener({
+                                    let copy_text = text.clone();
+                                    move |_, _, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
+                                    }
+                                }))
+                                .child("Copy"),
+                        )
+                        .child(
+                            div()
+                                .id("dismiss")
+                                .px_1()
+                                .cursor_pointer()
+                                .text_color(rgb(theme.muted))
+                                .hover(|s| s.text_color(rgb(theme.text)))
+                                .child("✕")
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.notice = None;
+                                    cx.notify();
+                                })),
+                        ),
                 ),
         )
     }
@@ -853,6 +982,19 @@ impl Shell {
                     s.notice = Some(Notice::Done(msg.to_string()));
                     cx.notify();
                 },
+                |s, details, cx| {
+                    let c = Container {
+                        id: details.id.clone(),
+                        name: details.name.clone(),
+                        image: details.image.clone(),
+                        state: details.state.clone(),
+                        status: details.status.clone(),
+                        ports: details.ports.clone(),
+                        created_unix: 0,
+                        compose_project: None,
+                    };
+                    s.open_edit_container_modal(&c, cx);
+                },
             );
         }
 
@@ -911,7 +1053,7 @@ impl Shell {
                     .child(head(Some(190.), "Image"))
                     .child(head(Some(90.), "State"))
                     .child(head(Some(150.), "Ports"))
-                    .child(head(Some(250.), "Actions")),
+                    .child(head(Some(360.), "Actions")),
             );
         for c in visible {
             let busy = self.busy.contains(&c.id);
@@ -920,7 +1062,7 @@ impl Shell {
                 .as_ref()
                 .filter(|(cid, _)| cid == &c.id)
                 .map(|(_, a)| *a);
-            let mut actions = div().w(px(250.)).flex().gap_1();
+            let mut actions = div().w(px(360.)).flex().gap_1();
             if busy {
                 actions = actions.child(
                     div()
@@ -941,6 +1083,30 @@ impl Shell {
                     .on_click(cx.listener(move |s, _, _, cx| s.press(cid.clone(), b, cx))),
                 );
             }
+            let edit_container = c.clone();
+            actions = actions.child(
+                button(
+                    theme,
+                    id(&["row-edit", c.id.as_str()]),
+                    "Edit",
+                    false,
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.open_edit_container_modal(&edit_container, cx);
+                })),
+            );
+            let inspect_cid = c.id.clone();
+            actions = actions.child(
+                button(
+                    theme,
+                    id(&["row-inspect", c.id.as_str()]),
+                    "Inspect",
+                    false,
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.inspect_container_by_id(inspect_cid.clone(), cx);
+                })),
+            );
             let ports = c
                 .ports
                 .iter()
@@ -1088,6 +1254,22 @@ impl Shell {
             )
     }
 
+    fn images_view(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        crate::images_view::render_images_view(
+            theme,
+            &self.images,
+            false,
+            cx,
+            |s, img, cx| s.run_image(img, cx),
+            |s, id, cx| s.delete_image(id, cx),
+            |s, cx| s.open_create_modal(cx),
+            |s, msg, cx| {
+                s.notice = Some(Notice::Done(msg.to_string()));
+                cx.notify();
+            },
+        )
+    }
+
     fn settings_view(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let engine_desc = self
             .services
@@ -1114,14 +1296,68 @@ impl Render for Shell {
         let content = match self.section {
             Section::Overview => self.overview(&theme, cx),
             Section::Containers => self.containers_view(&theme, cx),
+            Section::Images => self.images_view(&theme, cx),
             Section::Settings => self.settings_view(&theme, cx),
         };
         let mut root = div()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|s, event: &KeyDownEvent, _, cx| {
+                if let Some(modal) = &mut s.create_modal {
+                    let is_platform = event.keystroke.modifiers.platform || event.keystroke.modifiers.control;
+                    let key = event.keystroke.key.as_str();
+
+                    // Cmd+A / Ctrl+A: Select All and copy current field to clipboard
+                    if is_platform && key == "a" {
+                        let val = modal.current_field_value().to_string();
+                        if !val.is_empty() {
+                            cx.write_to_clipboard(ClipboardItem::new_string(val));
+                        }
+                        modal.selected_all = true;
+                        cx.notify();
+                        return;
+                    }
+
+                    // Cmd+C / Ctrl+C: Copy current field to clipboard
+                    if is_platform && key == "c" {
+                        let val = modal.current_field_value().to_string();
+                        if !val.is_empty() {
+                            cx.write_to_clipboard(ClipboardItem::new_string(val));
+                        }
+                        cx.notify();
+                        return;
+                    }
+
+                    // Cmd+X / Ctrl+X: Cut current field to clipboard
+                    if is_platform && key == "x" {
+                        let val = modal.current_field_value().to_string();
+                        if !val.is_empty() {
+                            cx.write_to_clipboard(ClipboardItem::new_string(val));
+                        }
+                        modal.clear_current_field();
+                        cx.notify();
+                        return;
+                    }
+
+                    let clipboard = if is_platform && key == "v" {
+                        cx.read_from_clipboard().and_then(|item| item.text())
+                    } else {
+                        None
+                    };
+
+                    if modal.handle_key(event, clipboard) {
+                        cx.notify();
+                    }
+                } else if let Some(palette) = &mut s.palette {
+                    if palette.handle_key(event, &s.list.containers) {
+                        cx.notify();
+                    }
+                }
+            }))
             .on_action(cx.listener(|s, _: &Refresh, _, cx| s.refresh(cx)))
             .on_action(cx.listener(|s, _: &ShowOverview, _, cx| s.show(Section::Overview, cx)))
             .on_action(cx.listener(|s, _: &ShowContainers, _, cx| s.show(Section::Containers, cx)))
+            .on_action(cx.listener(|s, _: &ShowImages, _, cx| s.show(Section::Images, cx)))
             .on_action(cx.listener(|s, _: &ShowSettings, _, cx| s.show(Section::Settings, cx)))
             .on_action(cx.listener(|s, _: &ToggleStopped, _, cx| {
                 s.show_stopped = !s.show_stopped;
@@ -1149,10 +1385,20 @@ impl Render for Shell {
                 }
             }))
             .on_action(cx.listener(|s, _: &SelectNext, _, cx| {
-                s.palette_next(cx);
+                if let Some(modal) = &mut s.create_modal {
+                    modal.cycle_focus_next();
+                    cx.notify();
+                } else {
+                    s.palette_next(cx);
+                }
             }))
             .on_action(cx.listener(|s, _: &SelectPrev, _, cx| {
-                s.palette_prev(cx);
+                if let Some(modal) = &mut s.create_modal {
+                    modal.cycle_focus_prev();
+                    cx.notify();
+                } else {
+                    s.palette_prev(cx);
+                }
             }))
             .on_action(cx.listener(|s, _: &ConfirmSelection, _, cx| {
                 if s.create_modal.is_some() {
@@ -1202,11 +1448,14 @@ impl Render for Shell {
                 |shell, field, cx| {
                     if let Some(st) = &mut shell.create_modal {
                         st.focused_field = field;
+                        st.selected_all = false;
                         cx.notify();
                     }
                 },
                 |shell, field, cx| {
                     if let Some(st) = &mut shell.create_modal {
+                        st.focused_field = field;
+                        st.selected_all = false;
                         match field {
                             FocusedField::Image => st.image.clear(),
                             FocusedField::Name => st.name.clear(),
@@ -1219,6 +1468,7 @@ impl Render for Shell {
                 |shell, img, name, hp, cp, preset, cx| {
                     if let Some(st) = &mut shell.create_modal {
                         st.apply_quick_image(img, name, hp, cp, preset);
+                        st.selected_all = false;
                         cx.notify();
                     }
                 },
@@ -1230,7 +1480,14 @@ impl Render for Shell {
                 },
                 |shell, event, cx| {
                     if let Some(st) = &mut shell.create_modal {
-                        if st.handle_key(&event) {
+                        let clipboard = if (event.keystroke.modifiers.platform || event.keystroke.modifiers.control)
+                            && event.keystroke.key.as_str() == "v"
+                        {
+                            cx.read_from_clipboard().and_then(|item| item.text())
+                        } else {
+                            None
+                        };
+                        if st.handle_key(&event, clipboard) {
                             cx.notify();
                         }
                     }

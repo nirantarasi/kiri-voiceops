@@ -88,6 +88,14 @@ pub struct ImageSummary {
 }
 
 impl ImageSummary {
+    pub fn active(total: usize, bytes: u64) -> Self {
+        Self {
+            total_images: Some(total),
+            total_size_bytes: Some(bytes),
+            status: ModuleStatus::Available,
+        }
+    }
+
     pub fn unavailable(reason: &'static str) -> Self {
         Self {
             total_images: None,

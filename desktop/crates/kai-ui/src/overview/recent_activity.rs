@@ -63,7 +63,9 @@ pub fn render_recent_activity(theme: &Theme, activity_feed: &ActivityFeed) -> Di
                 kai_domain::ContainerAction::Stop => ("■", theme.muted),
                 kai_domain::ContainerAction::Restart => ("↻", theme.info),
                 kai_domain::ContainerAction::Pause => ("⏸", theme.warn),
-                kai_domain::ContainerAction::Remove => ("✕", theme.danger),
+                kai_domain::ContainerAction::Kill | kai_domain::ContainerAction::Remove => {
+                    ("✕", theme.danger)
+                }
             },
             DomainEvent::ContainerActionFailed { .. } => ("⚠", theme.danger),
         };

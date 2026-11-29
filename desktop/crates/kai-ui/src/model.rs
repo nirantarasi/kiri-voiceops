@@ -8,6 +8,7 @@ use kai_domain::{Container, ContainerAction};
 pub enum Section {
     Overview,
     Containers,
+    Images,
     Settings,
 }
 
@@ -16,6 +17,7 @@ impl Section {
         match self {
             Self::Overview => "Overview",
             Self::Containers => "Containers",
+            Self::Images => "Images",
             Self::Settings => "Settings",
         }
     }
@@ -75,10 +77,7 @@ pub const NAV: &[(&str, &[NavItem])] = &[
         "Infrastructure",
         &[
             NavItem::Live(Section::Containers),
-            NavItem::Planned {
-                label: "Images",
-                phase: 4,
-            },
+            NavItem::Live(Section::Images),
             NavItem::Planned {
                 label: "Volumes",
                 phase: 5,
@@ -152,9 +151,13 @@ impl RowButton {
                 ContainerAction::Restart => "Restart",
                 ContainerAction::Pause => "Pause",
                 ContainerAction::Unpause => "Resume",
+                ContainerAction::Kill => "Kill",
                 ContainerAction::Remove => "Remove",
             },
-            Self::Confirm(_) => "Confirm remove",
+            Self::Confirm(a) => match a {
+                ContainerAction::Kill => "Confirm kill",
+                _ => "Confirm remove",
+            },
             Self::CancelConfirm => "Cancel",
         }
     }
@@ -193,6 +196,7 @@ pub fn done_notice(action: ContainerAction, name: &str) -> String {
         ContainerAction::Restart => "Restarted",
         ContainerAction::Pause => "Paused",
         ContainerAction::Unpause => "Resumed",
+        ContainerAction::Kill => "Killed",
         ContainerAction::Remove => "Removed",
     };
     format!("{verb} {name}")

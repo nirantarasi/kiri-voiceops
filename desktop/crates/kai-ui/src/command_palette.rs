@@ -2,7 +2,7 @@
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, ElementId, FontWeight, SharedString, Stateful,
+    Context, Div, ElementId, FontWeight, KeyDownEvent, SharedString, Stateful,
     div, px, rgb,
 };
 use kai_application::SearchService;
@@ -78,6 +78,50 @@ impl CommandPalette {
 
     pub fn selected_item(&self) -> Option<&SearchItem> {
         self.results.get(self.selected_index)
+    }
+
+    pub fn handle_key(&mut self, event: &KeyDownEvent, containers: &[Container]) -> bool {
+        let key = event.keystroke.key.as_str();
+        let is_platform = event.keystroke.modifiers.platform || event.keystroke.modifiers.control;
+        if is_platform {
+            return false;
+        }
+
+        match key {
+            "backspace" | "delete" => {
+                if !self.query.is_empty() {
+                    let mut q = self.query.clone();
+                    q.pop();
+                    self.set_query(&q, containers);
+                    return true;
+                }
+                false
+            }
+            "tab" => false,
+            _ => {
+                let insert_str = if let Some(ch) = &event.keystroke.key_char {
+                    if !ch.chars().all(|c| c.is_control()) {
+                        Some(ch.as_str())
+                    } else {
+                        None
+                    }
+                } else if key == "space" {
+                    Some(" ")
+                } else if key.chars().count() == 1 {
+                    Some(key)
+                } else {
+                    None
+                };
+
+                if let Some(text) = insert_str {
+                    let mut q = self.query.clone();
+                    q.push_str(text);
+                    self.set_query(&q, containers);
+                    return true;
+                }
+                false
+            }
+        }
     }
 
     pub fn render<V: 'static>(

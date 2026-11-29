@@ -2,7 +2,7 @@
 
 use gpui::prelude::*;
 use gpui::{Context, Div, ElementId, FontWeight, KeyDownEvent, SharedString, Stateful, div, px, rgb};
-use kai_domain::ContainerCreateRequest;
+use kai_domain::{Container, ContainerCreateRequest, ContainerId};
 
 use crate::components::Button;
 use crate::theme::Theme;
@@ -34,6 +34,8 @@ pub struct CreateContainerState {
     pub preset: WorkloadPreset,
     pub init: bool,
     pub focused_field: FocusedField,
+    pub selected_all: bool,
+    pub editing_container_id: Option<ContainerId>,
 }
 
 impl Default for CreateContainerState {
@@ -47,44 +49,166 @@ impl Default for CreateContainerState {
             preset: WorkloadPreset::None,
             init: true,
             focused_field: FocusedField::Image,
+            selected_all: false,
+            editing_container_id: None,
         }
     }
 }
 
 impl CreateContainerState {
-    pub fn handle_key(&mut self, event: &KeyDownEvent) -> bool {
-        match event.keystroke.key.as_str() {
-            "backspace" => {
-                let target = match self.focused_field {
-                    FocusedField::Image => &mut self.image,
-                    FocusedField::Name => &mut self.name,
-                    FocusedField::HostPort => &mut self.host_port,
-                    FocusedField::ContainerPort => &mut self.container_port,
-                };
-                target.pop();
+    pub fn for_edit(container: &Container) -> Self {
+        let (hp, cp) = container.ports.first().map(|p| {
+            (
+                p.host_port.map(|h| h.to_string()).unwrap_or_default(),
+                p.container_port.to_string(),
+            )
+        }).unwrap_or_else(|| ("8080".into(), "80".into()));
+
+        Self {
+            image: container.image.clone(),
+            name: container.name.clone(),
+            host_port: hp,
+            container_port: cp,
+            env_input: String::new(),
+            preset: WorkloadPreset::None,
+            init: true,
+            focused_field: FocusedField::Image,
+            selected_all: false,
+            editing_container_id: Some(container.id.clone()),
+        }
+    }
+    pub fn current_field_value(&self) -> &str {
+        match self.focused_field {
+            FocusedField::Image => &self.image,
+            FocusedField::Name => &self.name,
+            FocusedField::HostPort => &self.host_port,
+            FocusedField::ContainerPort => &self.container_port,
+        }
+    }
+
+    pub fn current_field_value_mut(&mut self) -> &mut String {
+        match self.focused_field {
+            FocusedField::Image => &mut self.image,
+            FocusedField::Name => &mut self.name,
+            FocusedField::HostPort => &mut self.host_port,
+            FocusedField::ContainerPort => &mut self.container_port,
+        }
+    }
+
+    pub fn clear_current_field(&mut self) {
+        self.current_field_value_mut().clear();
+        self.selected_all = false;
+    }
+
+    pub fn insert_text(&mut self, text: &str) {
+        if self.selected_all {
+            self.current_field_value_mut().clear();
+            self.selected_all = false;
+        }
+        let is_port = matches!(
+            self.focused_field,
+            FocusedField::HostPort | FocusedField::ContainerPort
+        );
+        let target = self.current_field_value_mut();
+        if is_port {
+            target.extend(text.chars().filter(|c| c.is_ascii_digit()));
+        } else {
+            target.push_str(text);
+        }
+    }
+
+    pub fn cycle_focus_next(&mut self) {
+        self.selected_all = false;
+        self.focused_field = match self.focused_field {
+            FocusedField::Image => FocusedField::Name,
+            FocusedField::Name => FocusedField::HostPort,
+            FocusedField::HostPort => FocusedField::ContainerPort,
+            FocusedField::ContainerPort => FocusedField::Image,
+        };
+    }
+
+    pub fn cycle_focus_prev(&mut self) {
+        self.selected_all = false;
+        self.focused_field = match self.focused_field {
+            FocusedField::Image => FocusedField::ContainerPort,
+            FocusedField::Name => FocusedField::Image,
+            FocusedField::HostPort => FocusedField::Name,
+            FocusedField::ContainerPort => FocusedField::HostPort,
+        };
+    }
+
+    pub fn handle_key(&mut self, event: &KeyDownEvent, clipboard: Option<String>) -> bool {
+        let key = event.keystroke.key.as_str();
+        let is_platform = event.keystroke.modifiers.platform || event.keystroke.modifiers.control;
+
+        // Clipboard paste: Cmd+V / Ctrl+V
+        if is_platform && key == "v" {
+            if let Some(text) = clipboard {
+                let clean = text.trim();
+                self.insert_text(clean);
+                return true;
+            }
+            return false;
+        }
+
+        // Clear field shortcut: Cmd+Backspace / Cmd+Delete / Ctrl+U
+        if is_platform && (key == "backspace" || key == "delete" || key == "u") {
+            self.clear_current_field();
+            return true;
+        }
+
+        // Ignore other platform shortcuts
+        if is_platform {
+            return false;
+        }
+
+        match key {
+            "backspace" | "delete" => {
+                if self.selected_all {
+                    self.clear_current_field();
+                    return true;
+                }
+                self.current_field_value_mut().pop();
                 true
             }
             "tab" => {
-                self.focused_field = match self.focused_field {
-                    FocusedField::Image => FocusedField::Name,
-                    FocusedField::Name => FocusedField::HostPort,
-                    FocusedField::HostPort => FocusedField::ContainerPort,
-                    FocusedField::ContainerPort => FocusedField::Image,
-                };
+                self.selected_all = false;
+                if event.keystroke.modifiers.shift {
+                    self.cycle_focus_prev();
+                } else {
+                    self.cycle_focus_next();
+                }
+                true
+            }
+            "down" => {
+                self.selected_all = false;
+                self.cycle_focus_next();
+                true
+            }
+            "up" => {
+                self.selected_all = false;
+                self.cycle_focus_prev();
                 true
             }
             _ => {
-                if let Some(ch) = &event.keystroke.key_char {
+                // Determine character or string to insert
+                let insert_str = if let Some(ch) = &event.keystroke.key_char {
                     if !ch.chars().all(|c| c.is_control()) {
-                        let target = match self.focused_field {
-                            FocusedField::Image => &mut self.image,
-                            FocusedField::Name => &mut self.name,
-                            FocusedField::HostPort => &mut self.host_port,
-                            FocusedField::ContainerPort => &mut self.container_port,
-                        };
-                        target.push_str(ch);
-                        return true;
+                        Some(ch.as_str())
+                    } else {
+                        None
                     }
+                } else if key == "space" {
+                    Some(" ")
+                } else if key.chars().count() == 1 {
+                    Some(key)
+                } else {
+                    None
+                };
+
+                if let Some(text) = insert_str {
+                    self.insert_text(text);
+                    return true;
                 }
                 false
             }
@@ -195,13 +319,21 @@ pub fn render_create_container_modal<V: 'static>(
                                 .text_lg()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(theme.text))
-                                .child("Create New Container"),
+                                .child(if state.editing_container_id.is_some() {
+                                    format!("Edit Container Configuration ({})", state.name)
+                                } else {
+                                    "Create New Container".to_string()
+                                }),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(rgb(theme.muted))
-                                .child("Type image name directly or click a quick preset below."),
+                                .child(if state.editing_container_id.is_some() {
+                                    "Modify ports, image, or workload settings. Changes apply directly to Docker."
+                                } else {
+                                    "Type image name directly or click a quick preset below."
+                                }),
                         ),
                 )
                 .child(
@@ -300,6 +432,7 @@ pub fn render_create_container_modal<V: 'static>(
                     &state.image,
                     "e.g. nginx:latest",
                     state.focused_field == FocusedField::Image,
+                    state.selected_all,
                     cx,
                     move |view, cx| on_focus(view, FocusedField::Image, cx),
                     move |view, cx| on_clear(view, FocusedField::Image, cx),
@@ -311,6 +444,7 @@ pub fn render_create_container_modal<V: 'static>(
                     &state.name,
                     "e.g. my-app",
                     state.focused_field == FocusedField::Name,
+                    state.selected_all,
                     cx,
                     move |view, cx| on_focus(view, FocusedField::Name, cx),
                     move |view, cx| on_clear(view, FocusedField::Name, cx),
@@ -328,6 +462,7 @@ pub fn render_create_container_modal<V: 'static>(
                     &state.host_port,
                     "e.g. 8080",
                     state.focused_field == FocusedField::HostPort,
+                    state.selected_all,
                     cx,
                     move |view, cx| on_focus(view, FocusedField::HostPort, cx),
                     move |view, cx| on_clear(view, FocusedField::HostPort, cx),
@@ -339,6 +474,7 @@ pub fn render_create_container_modal<V: 'static>(
                     &state.container_port,
                     "e.g. 80",
                     state.focused_field == FocusedField::ContainerPort,
+                    state.selected_all,
                     cx,
                     move |view, cx| on_focus(view, FocusedField::ContainerPort, cx),
                     move |view, cx| on_clear(view, FocusedField::ContainerPort, cx),
@@ -429,12 +565,19 @@ pub fn render_create_container_modal<V: 'static>(
                                 .on_click(cx.listener(move |view, _, _, cx| on_close(view, cx))),
                         )
                         .child(
-                            Button::new("submit-create-btn", "Create & Launch")
-                                .primary()
-                                .render(theme)
-                                .on_click(cx.listener(move |view, _, _, cx| {
-                                    on_submit(view, req.clone(), cx);
-                                })),
+                            Button::new(
+                                "submit-create-btn",
+                                if state.editing_container_id.is_some() {
+                                    "Save & Apply Changes"
+                                } else {
+                                    "Create & Launch"
+                                },
+                            )
+                            .primary()
+                            .render(theme)
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                on_submit(view, req.clone(), cx);
+                            })),
                         ),
                 ),
         );
@@ -458,6 +601,7 @@ fn editable_field<V: 'static>(
     value: &str,
     placeholder: &'static str,
     is_focused: bool,
+    is_selected_all: bool,
     cx: &mut Context<V>,
     on_focus: impl Fn(&mut V, &mut Context<V>) + 'static + Copy,
     on_clear: impl Fn(&mut V, &mut Context<V>) + 'static + Copy,
@@ -474,6 +618,20 @@ fn editable_field<V: 'static>(
     };
 
     let has_val = !value.is_empty();
+    let is_highlighted = is_focused && is_selected_all && has_val;
+
+    let text_bg = if is_highlighted {
+        Theme::tint(theme.accent, 0x40)
+    } else {
+        Theme::color(0x00000000)
+    };
+    let text_color = if is_highlighted {
+        rgb(theme.accent)
+    } else if has_val {
+        rgb(theme.text)
+    } else {
+        rgb(theme.faint)
+    };
 
     div()
         .flex_1()
@@ -512,7 +670,10 @@ fn editable_field<V: 'static>(
                             div()
                                 .text_sm()
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(if has_val { rgb(theme.text) } else { rgb(theme.faint) })
+                                .text_color(text_color)
+                                .bg(text_bg)
+                                .rounded_sm()
+                                .px(if is_highlighted { px(3.) } else { px(0.) })
                                 .truncate()
                                 .child(if has_val { value.to_string() } else { placeholder.to_string() }),
                         )

@@ -1,7 +1,7 @@
-# Phase 03 — Container Management (Deep Lifecycle, Inspection & Diagnostics)
+# Phase 03 — Container Management (Deep Lifecycle, Inspection & Configuration Platform)
 
-**Milestone:** Production-Grade Container Lifecycle, Health Diagnostics, Sysctl Tuning & Port Management  
-**Status:** `[IN PROGRESS]` (Core Lifecycle Done · Deep Inspection, Creation & Diagnostics In-Progress)
+**Milestone:** Production-Grade Container Lifecycle, Health Diagnostics, Sysctl Tuning, 12-Tab Inspector & In-Place Configuration Editor  
+**Status:** `[COMPLETED]`
 
 ---
 
@@ -25,17 +25,11 @@ Through analysis of the top reported issues on [docker/for-mac](https://github.c
   - Kai inspects the container exit status: when `ExitCode == 137` or `OOMKilled == true`, Kai immediately tags the container with a clear red badge: **`OOMKilled (Out of Memory)`**.
   - Displays maximum memory reached vs assigned limit and suggests increasing memory allocation.
 
-### Pain Point 3: Port Conflict Hell (`address already in use`)
-- **The Issue**: Running a container fails with `bind: address already in use` without identifying *which* process on macOS or in other containers is holding port 8080, 5432, or 6379.
+### Pain Point 3: Missing In-Place Configuration & Recreate Workflow
+- **The Issue**: Once a container is launched in Docker, changing an environment variable, published port, or resource limit requires manual CLI sequence: `docker inspect`, `docker stop`, `docker rm`, re-typing the full `docker run` command with 15 flags.
 - **How Kai & Kiri Resolve This**:
-  - Kai detects port conflicts prior to container launch using host socket checks (`lsof -i :<port>`).
-  - If occupied, Kai shows a modal: *"Port 8080 is held by PID 14210 (Node.js)"* with an option to remap to the next available port (e.g. 8081) or terminate the conflicting process.
-
-### Pain Point 4: Zombie PID 1 & Signal Trapping
-- **The Issue**: Containers running scripts or Node.js as PID 1 do not forward `SIGTERM`, causing `docker stop` to hang for 10 seconds before forcefully sending `SIGKILL`, corrupting databases.
-- **How Kai & Kiri Resolve This**:
-  - Kiri includes a built-in lightweight init process (`tini` style init) enabled by default for all managed containers.
-  - Kai surfaces graceful shutdown countdowns with interactive "Force Kill Now" buttons.
+  - Direct **`[ Edit ]`** action on every row and **`[ Edit Configuration ]`** inside the container details view.
+  - Interactive editor pre-populates all settings and safely applies changes through atomic stop, remove, recreate, and launch.
 
 ---
 
@@ -43,11 +37,52 @@ Through analysis of the top reported issues on [docker/for-mac](https://github.c
 
 - **Domain (`kai-domain::container`)**:
   - `Container`: Core entity with `id`, `name`, `image`, `state`, `status`, `ports`, `created_unix`.
+  - `ContainerAction`: `Start`, `Stop`, `Restart`, `Pause`, `Unpause`, `Kill`, `Remove`.
   - `ContainerDetails`: Detailed inspection aggregate:
     - `env_vars: Vec<(String, String)>`
-    - `mounts: Vec<ContainerMount>` (host_path, container_path, mode, propagation)
-    - `network_settings: ContainerNetworkInfo` (IP, MAC, Gateway, Bridge, exposed ports)
-    - `cgroup_limits: ResourceLimits` (memory_limit_bytes, cpu_quota, cpu_period)
+    - `mounts: Vec<ContainerMount>` (source, destination, mode, rw)
+    - `ports: Vec<PortMapping>` (container_port, host_port, host_ip, protocol)
+    - `ip_address: Option<String>`
+    - `restart_policy: String`
+    - `exit_diagnostics: Option<ExitDiagnostics>` (OOMKilled, exit code, explanation)
+    - `raw_json: String`
+  - `ContainerCreateRequest`: Image, name, port mappings, env vars, sysctls, init flag.
+- **Ports (`kai-domain::ports`)**:
+  - `ContainerRuntime` methods:
+    - `inspect_container(id: &ContainerId) -> Result<ContainerDetails, RuntimeError>`
+    - `create_container(req: &ContainerCreateRequest) -> Result<ContainerId, RuntimeError>`
+    - `perform(id: &ContainerId, action: ContainerAction) -> Result<(), RuntimeError>`
+- **Application (`kai-application::containers`)**:
+  - Use Cases:
+    - `InspectContainer`: Fetches and parses full container configuration with OOM / error diagnosis.
+    - `CreateContainer`: Automatic registry pull on 404 image cache miss, kernel sysctl tuning.
+- **Adapters (`kai-adapter-kiri`)**:
+  - Engine HTTP REST calls over Unix socket:
+    - `GET /containers/{id}/json` (Inspect)
+    - `POST /containers/create` (Create container)
+    - `POST /images/create?fromImage={image}` (Automatic pull when image is missing)
+    - `POST /containers/{id}/start` (Launch)
+    - `POST /containers/{id}/kill` (Signal termination)
+- **Presentation (`kai-ui` via Rune Framework)**:
+  - `ContainersView`:
+    - Actions on every row: `[ Stop ]`, `[ Restart ]`, `[ Pause ]`, `[ Kill ]`, `[ Edit ]`, `[ Inspect ]`.
+  - `ContainerDetailView` with **12 Comprehensive Tabs**:
+    1. `Overview`: Runtime config, command, entrypoint, working dir, IP, uptime, 64-hex ID.
+    2. `Environment`: Table with `+ Add Variable`, `Copy All (.env)`, row `Edit`, `Delete`, `Copy`, `Copy Value`, and secret masking.
+    3. `Mounts & Volumes`: Host source, container destination, volume type, read/write mode.
+    4. `Port Mappings`: Host port, container port, protocol, clickable localhost hyperlink, row `Edit`, `Delete`.
+    5. `Network`: Driver mode, IPv4 address with copy, default gateway, subnet mask, MAC address.
+    6. `Resource Limits`: CPU shares/quota, memory limit, swap limit, kernel OOM watchdog status.
+    7. `Restart Policy`: Policy name (always, unless-stopped, on-failure), retry count, throttling.
+    8. `Logs`: Standard output / error log console with copy logs action.
+    9. `Terminal`: Interactive container exec console with quick command shortcuts.
+    10. `Statistics`: Live performance telemetry: CPU %, Memory footprint, Network I/O, Block I/O.
+    11. `Processes`: Container process table (`docker top`): PID, USER, TIME, COMMAND.
+    12. `Raw Inspect JSON`: Complete formatted JSON inspector with search and Copy JSON action.
+  - `CreateContainerModal` / `EditContainerModal`:
+    - Full keyboard typing with focus tracking, cursor drawing, and `Tab`/`Shift+Tab` cycling.
+    - Full clipboard copy (`⌘C`), cut (`⌘X`), paste (`⌘V`), and select all (`⌘A`).
+    - Works for both "Create New Container" and "Edit Container Configuration".
     - `health_status: Option<HealthCheckStatus>` (Healthy, Unhealthy, Starting)
     - `exit_analysis: Option<ExitAnalysis>` (OOMKilled, Segfault, Clean, Error)
     - `sysctls: BTreeMap<String, String>`

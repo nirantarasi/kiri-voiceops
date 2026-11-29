@@ -1,19 +1,25 @@
-# Phase 01 — GPUI Foundation & Reusable Design System
+# Phase 01 — Native Desktop Foundation & Reusable Design System (Rune Framework)
 
-**Milestone:** Native macOS Desktop Shell & UI Component Library  
-**Status:** `[COMPLETED]`
+**Milestone:** Native 120Hz GPU Desktop Shell & UI Component Library  
+**Status:** `[COMPLETED / RUNE ARCHITECTURE ADOPTED]`
 
 ---
 
 ## 1. Objectives & Scope
-Construct a high-performance native macOS desktop application using GPUI. Deliver a reusable, accessible design-system component library, dark/light theme switching, window appearance listeners, responsive flexbox layout, and global keyboard shortcuts.
+Construct a high-performance native macOS desktop application powered by the **Rune Framework** (`/Users/vinaykumarva/aisi/kiri/rune` — wgpu + winit, Apple Metal 120Hz springs, native text editing via `rune-edit`, and components via `rune-kit`). Deliver a reusable, accessible design-system component library, dark/light theme switching, responsive flexbox layout, and global keyboard shortcuts.
+
+### Why Rune for Kai Desktop
+1. **Zero Text-Input Quirks (`rune-edit`)**: Provides production-grade `TextEdit` handling full selection (`⌘A`), clipboard copying (`⌘C`), pasting (`⌘V`), undo/redo history, and native IME composition out-of-the-box.
+2. **120Hz Apple Metal Springs (`rune-motion` + `rune-gpu`)**: Analytic GPU-driven springs eliminate UI animation stutter on ProMotion displays.
+3. **Headless Agent Testing**: Full support for headless PNG frame rendering and element tree inspection, enabling AI coding agents to test and verify UI regressions autonomously.
+4. **Native Diagrams (`rune-mermaid`)**: 17 built-in Mermaid diagram renderers ready for Phase 10 Visual Workflows and Phase 11 Topology visualization.
 
 ---
 
 ## 2. Hexagonal Architecture Specification
 
 - **Domain (`kai-domain`)**:
-  - Color and theme tokens (0xRRGGBB hex values independent of GPUI types).
+  - Color and theme tokens (0xRRGGBB hex values independent of presentation types).
 - **Application (`kai-application`)**:
   - `ThemePreference` (`System`, `Light`, `Dark`).
   - Layout preferences and state caching ports.
@@ -23,8 +29,8 @@ Construct a high-performance native macOS desktop application using GPUI. Delive
     - `Badge`: Ok, Warn, Danger, Accent, Info, Muted variants; Pill, Subtle, Dot styles.
     - `Card`: Container card with uppercase title, action slot, and styled surface.
     - `Modal`: Centered dialog modal with backdrop blur, header, body slot, and footer action buttons.
-    - `TextInput`: Regular and search input with search icon, placeholder, and clear button.
-    - `NoticeBanner`: Dismissable alert banners (Done, Failed, Warning, Info).
+    - `TextInput`: Full text editing with focus tracking, cursor drawing, selection, and copy/paste.
+    - `NoticeBanner`: Dismissable alert banners (Done, Failed, Warning, Info) with quick Copy action.
     - `SplitPanel`: Horizontal and vertical pane layouts with theme-aware dividers.
   - Theme Engine (`theme.rs`): Resolves OS appearance to token table with primary purple accent (`0x8b5cf6`).
   - Shell (`shell.rs`): Manages navigation, sidebar, content views, header bar, and status bar.

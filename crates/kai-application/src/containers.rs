@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use kai_domain::{
     Clock, Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
-    ContainerRuntime, ContainerState, DomainEvent, EngineEvent, EngineEventSource, EngineInfo,
-    EventPublisher, RuntimeError,
+    ContainerImage, ContainerRuntime, ContainerState, DomainEvent, EngineEvent, EngineEventSource,
+    EngineInfo, EventPublisher, RuntimeError,
 };
 
 use crate::AppError;
@@ -192,6 +192,16 @@ impl ContainerService {
     /// Creates a new container and returns its allocated ID.
     pub fn create_container(&self, req: &ContainerCreateRequest) -> Result<ContainerId, AppError> {
         self.runtime.create_container(req).map_err(AppError::Runtime)
+    }
+
+    /// Lists cached container images from local engine storage.
+    pub fn list_images(&self) -> Result<Vec<ContainerImage>, AppError> {
+        self.runtime.list_images().map_err(AppError::Runtime)
+    }
+
+    /// Removes a container image.
+    pub fn remove_image(&self, id: &str) -> Result<(), AppError> {
+        self.runtime.remove_image(id).map_err(AppError::Runtime)
     }
 }
 
