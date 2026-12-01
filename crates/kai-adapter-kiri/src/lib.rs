@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+mod diagnostics;
 #[cfg(unix)]
 mod http;
 #[cfg(unix)]
@@ -30,9 +31,12 @@ mod unix {
     use std::path::{Path, PathBuf};
 
     use kai_domain::{
-        Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
-        ContainerRuntime, EngineEvent, EngineEventSource, EngineInfo, RuntimeError,
+        Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerDiagnostics,
+        ContainerId, ContainerInspection, ContainerLogs, ContainerRuntime, ContainerStats,
+        EngineEvent, EngineEventSource, EngineInfo, LogQuery, RuntimeError,
     };
+
+    use crate::diagnostics;
 
     use crate::http::{self, Response};
     use crate::mapping;
@@ -159,7 +163,10 @@ mod unix {
             mapping::container_details(&res.json())
         }
 
-        fn create_container(&self, req: &ContainerCreateRequest) -> Result<ContainerId, RuntimeError> {
+        fn create_container(
+            &self,
+            req: &ContainerCreateRequest,
+        ) -> Result<ContainerId, RuntimeError> {
             let mut body_map = serde_json::Map::new();
             body_map.insert("Image".into(), serde_json::Value::String(req.image.clone()));
 
@@ -198,7 +205,10 @@ mod unix {
                         )]),
                     );
                 }
-                host_config.insert("PortBindings".into(), serde_json::Value::Object(port_bindings));
+                host_config.insert(
+                    "PortBindings".into(),
+                    serde_json::Value::Object(port_bindings),
+                );
             }
 
             body_map.insert("HostConfig".into(), serde_json::Value::Object(host_config));
@@ -224,8 +234,8 @@ mod unix {
             // If the image is not found locally (404), pull the image from registry and retry create!
             if resp.status == 404 {
                 let pull_path = format!("/images/create?fromImage={}", req.image);
-                if let Ok(pull_resp) = self.call("POST", &pull_path) {
-                    if pull_resp.status == 200 {
+                if let Ok(pull_resp) = self.call("POST", &pull_path)
+                    && pull_resp.status == 200 {
                         resp = http::request_with_body(
                             &self.socket,
                             "POST",
@@ -235,13 +245,12 @@ mod unix {
                         )
                         .map_err(|e| self.io_error(e))?;
                     }
-                }
             }
 
             let res_json = Self::ok(resp)?.json();
-            let id_str = res_json["Id"]
-                .as_str()
-                .ok_or_else(|| RuntimeError::Engine("create container response missing Id".into()))?;
+            let id_str = res_json["Id"].as_str().ok_or_else(|| {
+                RuntimeError::Engine("create container response missing Id".into())
+            })?;
             let cid = ContainerId::new(id_str).map_err(|e| RuntimeError::Engine(e.to_string()))?;
 
             // Auto-start container on launch
@@ -264,9 +273,10 @@ mod unix {
                     let created = item["Created"].as_i64().unwrap_or(0);
                     if let Some(tags) = item["RepoTags"].as_array() {
                         for tag_val in tags {
-                            if let Some(tag_str) = tag_val.as_str() {
-                                if tag_str != "<none>:<none>" {
-                                    let (repo, tag) = tag_str.split_once(':').unwrap_or((tag_str, "latest"));
+                            if let Some(tag_str) = tag_val.as_str()
+                                && tag_str != "<none>:<none>" {
+                                    let (repo, tag) =
+                                        tag_str.split_once(':').unwrap_or((tag_str, "latest"));
                                     images.push(kai_domain::ContainerImage {
                                         id: id.clone(),
                                         repository: repo.to_string(),
@@ -275,7 +285,6 @@ mod unix {
                                         created_unix: created,
                                     });
                                 }
-                            }
                         }
                     }
                 }
@@ -286,6 +295,39 @@ mod unix {
         fn remove_image(&self, id: &str) -> Result<(), RuntimeError> {
             let res = self.call("DELETE", &format!("/images/{id}"))?;
             Self::ok(res).map(|_| ())
+        }
+    }
+
+    impl ContainerDiagnostics for KiriEngine {
+        fn inspection(&self, id: &ContainerId) -> Result<ContainerInspection, RuntimeError> {
+            diagnostics::inspection(
+                &Self::ok(self.call("GET", &format!("/containers/{id}/json"))?)?.json(),
+            )
+        }
+
+        fn logs(&self, id: &ContainerId, query: LogQuery) -> Result<ContainerLogs, RuntimeError> {
+            let tail = query.tail.clamp(1, LogQuery::MAX_TAIL);
+            let mut path = format!("/containers/{id}/logs?stdout=1&stderr=1&tail={tail}");
+            if let Some(since) = query.since {
+                let secs = since
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                path.push_str(&format!("&since={secs}"));
+            }
+            let r = Self::ok(self.call("GET", &path)?)?;
+            let (log_lines, truncated) = diagnostics::log_lines(&r.body, tail);
+            Ok(ContainerLogs {
+                container_id: id.clone(),
+                retrieved_at: std::time::SystemTime::now(),
+                log_lines,
+                truncated,
+                error: None,
+            })
+        }
+
+        fn stats(&self, id: &ContainerId) -> Result<ContainerStats, RuntimeError> {
+            let r = Self::ok(self.call("GET", &format!("/containers/{id}/stats?stream=false"))?)?;
+            diagnostics::stats(id, &r.json())
         }
     }
 

@@ -16,3 +16,4 @@ workspace = true
 
 [dev-dependencies]
 kai-application = { path = "../kai-application" }
+kai-testkit = { path = "../kai-testkit" }

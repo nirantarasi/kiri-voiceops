@@ -20,6 +20,7 @@ pub mod ports;
 pub mod quick_action;
 pub mod search;
 pub mod settings;
+pub mod voiceops;
 
 pub use container::{
     Container, ContainerAction, ContainerCreateRequest, ContainerDetails, ContainerId,
@@ -38,3 +39,7 @@ pub use ports::{
 pub use quick_action::QuickAction;
 pub use search::{SearchCategory, SearchItem};
 pub use settings::UserSettings;
+pub use voiceops::{
+    ContainerDiagnostics, ContainerInspection, ContainerLogs, ContainerStats, HealthStatus,
+    LogQuery,
+};

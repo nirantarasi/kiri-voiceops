@@ -78,6 +78,8 @@ pub struct Services {
     pub containers: Arc<ContainerService>,
     pub activity: Arc<ActivityFeed>,
     pub engine: Arc<EngineService>,
+    /// Kiri VoiceOps, when the composition root built it.
+    pub voiceops: Option<Arc<kai_application::voiceops::VoiceOpsService>>,
 }
 
 impl std::fmt::Debug for Services {
@@ -136,6 +138,7 @@ pub struct Shell {
     /// Kai is starting the engine it ships with.
     starting_engine: bool,
     theme: ThemePreference,
+    voiceops: Option<gpui::Entity<crate::voiceops::VoiceOpsView>>,
     _appearance: Subscription,
     _background: Vec<Task<()>>,
 }
@@ -173,10 +176,19 @@ impl Shell {
                 }
             }));
         }
+        let voiceops = services
+            .voiceops
+            .clone()
+            .map(|svc| cx.new(|cx| crate::voiceops::VoiceOpsView::new(svc, options.theme, cx)));
+        let start_section = if voiceops.is_some() {
+            Section::VoiceOps
+        } else {
+            Section::Overview
+        };
         let mut shell = Self {
             services,
             focus,
-            section: Section::Overview,
+            section: start_section,
             status: None,
             list: ContainerList::default(),
             images: Vec::new(),
@@ -194,6 +206,7 @@ impl Shell {
             refresh_again: false,
             starting_engine: false,
             theme: options.theme,
+            voiceops,
             _appearance: appearance,
             _background: background,
         };
@@ -442,7 +455,10 @@ impl Shell {
 
     pub fn submit_create_container(&mut self, req: ContainerCreateRequest, cx: &mut Context<Self>) {
         let service = self.services.containers.clone();
-        let editing_id = self.create_modal.as_ref().and_then(|m| m.editing_container_id.clone());
+        let editing_id = self
+            .create_modal
+            .as_ref()
+            .and_then(|m| m.editing_container_id.clone());
         let to_stop_remove = editing_id.clone();
 
         cx.spawn(async move |this, cx| {
@@ -886,16 +902,13 @@ impl Shell {
                         .child("Local container image cache and registry downloads"),
                 )
         } else {
-            div()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_xl()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(theme.text))
-                        .child(self.section.title()),
-                )
+            div().flex().flex_col().child(
+                div()
+                    .text_xl()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme.text))
+                    .child(self.section.title()),
+            )
         };
 
         div()
@@ -947,7 +960,9 @@ impl Shell {
                                 .on_click(cx.listener({
                                     let copy_text = text.clone();
                                     move |_, _, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            copy_text.clone(),
+                                        ));
                                     }
                                 }))
                                 .child("Copy"),
@@ -1141,27 +1156,19 @@ impl Shell {
             }
             let edit_container = c.clone();
             actions = actions.child(
-                button(
-                    theme,
-                    id(&["row-edit", c.id.as_str()]),
-                    "Edit",
-                    false,
-                )
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.open_edit_container_modal(&edit_container, cx);
-                })),
+                button(theme, id(&["row-edit", c.id.as_str()]), "Edit", false).on_click(
+                    cx.listener(move |s, _, _, cx| {
+                        s.open_edit_container_modal(&edit_container, cx);
+                    }),
+                ),
             );
             let inspect_cid = c.id.clone();
             actions = actions.child(
-                button(
-                    theme,
-                    id(&["row-inspect", c.id.as_str()]),
-                    "Inspect",
-                    false,
-                )
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.inspect_container_by_id(inspect_cid.clone(), cx);
-                })),
+                button(theme, id(&["row-inspect", c.id.as_str()]), "Inspect", false).on_click(
+                    cx.listener(move |s, _, _, cx| {
+                        s.inspect_container_by_id(inspect_cid.clone(), cx);
+                    }),
+                ),
             );
             let ports = c
                 .ports
@@ -1196,7 +1203,9 @@ impl Shell {
                                     .truncate()
                                     .on_click(cx.listener({
                                         let cid = c.id.clone();
-                                        move |s, _, _, cx| s.inspect_container_by_id(cid.clone(), cx)
+                                        move |s, _, _, cx| {
+                                            s.inspect_container_by_id(cid.clone(), cx)
+                                        }
                                     }))
                                     .child(c.name.clone()),
                             )
@@ -1340,6 +1349,9 @@ impl Shell {
             cx,
             |s, pref, cx| {
                 s.theme = pref;
+                if let Some(v) = &s.voiceops {
+                    v.update(cx, |v, cx| v.set_theme(pref, cx));
+                }
                 cx.notify();
             },
         )
@@ -1354,13 +1366,24 @@ impl Render for Shell {
             Section::Containers => self.containers_view(&theme, cx),
             Section::Images => self.images_view(&theme, cx),
             Section::Settings => self.settings_view(&theme, cx),
+            Section::VoiceOps => match &self.voiceops {
+                Some(v) => v.clone().into_any_element(),
+                None => div()
+                    .p_6()
+                    .text_sm()
+                    .text_color(rgb(theme.muted))
+                    .child("Kiri VoiceOps is not available in this build.")
+                    .into_any_element(),
+            },
         };
+        let show_header = self.section != Section::VoiceOps;
         let mut root = div()
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, event: &KeyDownEvent, _, cx| {
                 if let Some(modal) = &mut s.create_modal {
-                    let is_platform = event.keystroke.modifiers.platform || event.keystroke.modifiers.control;
+                    let is_platform =
+                        event.keystroke.modifiers.platform || event.keystroke.modifiers.control;
                     let key = event.keystroke.key.as_str();
 
                     // Cmd+A / Ctrl+A: Select All and copy current field to clipboard
@@ -1433,7 +1456,8 @@ impl Render for Shell {
                     s.selected_container = None;
                     cx.notify();
                 } else if s.confirming.is_some() {
-                    let _ = step_action(&mut s.action_seq, &mut s.action_state, ActionEvent::Cancel);
+                    let _ =
+                        step_action(&mut s.action_seq, &mut s.action_state, ActionEvent::Cancel);
                     s.confirming = None;
                     cx.notify();
                 } else if s.notice.is_some() {
@@ -1482,7 +1506,7 @@ impl Render for Shell {
                             .flex_col()
                             .flex_1()
                             .min_w(px(0.))
-                            .child(self.header(&theme, cx))
+                            .when(show_header, |d| d.child(self.header(&theme, cx)))
                             .children(self.notice_bar(&theme, cx))
                             .child(content),
                     ),
@@ -1537,7 +1561,8 @@ impl Render for Shell {
                 },
                 |shell, event, cx| {
                     if let Some(st) = &mut shell.create_modal {
-                        let clipboard = if (event.keystroke.modifiers.platform || event.keystroke.modifiers.control)
+                        let clipboard = if (event.keystroke.modifiers.platform
+                            || event.keystroke.modifiers.control)
                             && event.keystroke.key.as_str() == "v"
                         {
                             cx.read_from_clipboard().and_then(|item| item.text())

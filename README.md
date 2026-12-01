@@ -72,6 +72,18 @@ docker --context kiri run --rm alpine echo hello
 
 ---
 
+## Kiri VoiceOps
+
+**Your server breaks. Kiri calls you. You talk. Kiri fixes it.** The Kai
+desktop includes Kiri VoiceOps: it monitors Docker, investigates failures
+from real container data, phones the owner through Twilio, holds a live
+Kannada/English conversation through Gemini Live, and restarts services
+only after explicit spoken approval, then verifies the recovery. It is all
+Rust, built on Kai's hexagonal architecture. Setup, architecture and the
+demo are in **[docs/voiceops.md](docs/voiceops.md)**.
+
+---
+
 ## Table of Contents
 
 - [Before you begin](#before-you-begin)

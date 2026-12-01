@@ -53,7 +53,17 @@ pub fn kai_plist(kiri_plist: &str) -> io::Result<String> {
         plist = plist.replacen(from, to, 1);
     }
     // The permission prompts name the app the person opened.
-    Ok(plist.replace("<string>Kiri lets containers", "<string>Kai lets containers").replace("<string>Kiri shares", "<string>Kai shares").replace("<string>Kiri saves", "<string>Kai saves"))
+    let mut plist = plist.replace("<string>Kiri lets containers", "<string>Kai lets containers").replace("<string>Kiri shares", "<string>Kai shares").replace("<string>Kiri saves", "<string>Kai saves");
+    // Kiri VoiceOps talks with the owner through the microphone; without
+    // this key macOS denies microphone access without asking.
+    if !plist.contains("NSMicrophoneUsageDescription") {
+        let end = plist.rfind("</dict>").unwrap_or(plist.len());
+        plist.insert_str(
+            end,
+            "  <key>NSMicrophoneUsageDescription</key><string>Kiri VoiceOps listens when you talk to it about your infrastructure.</string>\n",
+        );
+    }
+    Ok(plist)
 }
 
 /// Builds Kiri.app, then Kai.app from it. Returns Kai.app's path.
@@ -134,6 +144,8 @@ mod tests {
         assert!(!p.contains("CFBundleIconFile"));
         assert!(p.contains("Kai lets containers"));
         assert!(!p.contains("dev.kiri.app"), "the bundled kiri must not become a Kiri Dev flavor");
+        assert!(p.contains("<key>NSMicrophoneUsageDescription</key>"), "voice needs the microphone");
+        assert!(p.trim_end().ends_with("</dict>"));
     }
 
     #[test]

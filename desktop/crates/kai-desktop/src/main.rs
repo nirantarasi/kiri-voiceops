@@ -23,9 +23,11 @@ use kai_application::{ActivityFeed, ContainerService, EngineService};
 use kai_domain::{Clock, EngineLauncher};
 use kai_ui::{Services, Shell, ShellOptions, ThemePreference};
 
+mod voiceops;
+
 /// The product's name, in one place: the fork's own brand, kept separate
 /// from upstream Kiri's (see docs/ai-platform/IMPLEMENTATION_ROADMAP.md).
-const PRODUCT: &str = "Kai";
+const PRODUCT: &str = "Kiri VoiceOps";
 
 /// The system clock, as the `Clock` port.
 struct SystemClock;
@@ -58,7 +60,7 @@ fn bundled_kiri(
         .filter(|p| p.is_file())
 }
 
-fn parse_args(args: &[String]) -> Result<Args, String> {
+fn parse_args(args: &[String], default_socket: Option<PathBuf>) -> Result<Args, String> {
     let (mut socket, mut kiri, mut theme) = (None, None, ThemePreference::System);
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -75,7 +77,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             _ => return Err(format!("{USAGE}\n(unknown option: {flag})")),
         }
     }
-    let engine = match socket {
+    let engine = match socket.map(PathBuf::from).or(default_socket) {
         Some(path) => KiriEngine::at(path),
         None => KiriEngine::discover().ok_or_else(|| {
             "cannot find Kiri's engine: HOME is not set; pass --socket PATH".to_owned()
@@ -95,9 +97,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     })
 }
 
-fn services(engine: KiriEngine, kiri: Option<PathBuf>) -> Services {
+fn services(engine: KiriEngine, kiri: Option<PathBuf>, settings: &voiceops::Settings) -> Services {
     let launcher = kiri
         .map(|bin| Arc::new(KiriLauncher::new(bin, engine.socket())) as Arc<dyn EngineLauncher>);
+    let kiri_engine = engine.clone();
     let engine = Arc::new(engine);
     let engine_service = Arc::new(EngineService::new(engine.clone(), launcher));
     let activity = Arc::new(ActivityFeed::new(200));
@@ -107,10 +110,18 @@ fn services(engine: KiriEngine, kiri: Option<PathBuf>) -> Services {
         activity.clone(),
         Arc::new(SystemClock),
     ));
+    let voiceops = voiceops::start(
+        settings,
+        &kiri_engine,
+        containers.clone(),
+        Arc::new(SystemClock),
+        Arc::new(|line: String| log(&line)),
+    );
     Services {
         containers,
         activity,
         engine: engine_service,
+        voiceops: Some(voiceops),
     }
 }
 
@@ -155,7 +166,7 @@ fn our_args(raw: impl Iterator<Item = String>) -> Vec<String> {
 
 /// Kai's one window, and the app brought to the front.
 fn open_main_window(services: Services, theme: ThemePreference, cx: &mut App) {
-    let bounds = Bounds::centered(None, size(px(1180.), px(760.)), cx);
+    let bounds = Bounds::centered(None, size(px(1320.), px(860.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
@@ -203,11 +214,12 @@ fn main() -> std::process::ExitCode {
         env!("CARGO_PKG_VERSION"),
         std::env::current_exe().map_or_else(|_| "?".into(), |e| e.display().to_string())
     ));
+    let settings = voiceops::Settings::load(&|l| log(l));
     let Args {
         engine,
         kiri,
         theme,
-    } = match parse_args(&args) {
+    } = match parse_args(&args, voiceops::docker_endpoint(&settings)) {
         Ok(a) => a,
         Err(e) => {
             log(&e);
@@ -222,7 +234,7 @@ fn main() -> std::process::ExitCode {
             |k| format!("may start {}", k.display())
         )
     ));
-    let services = services(engine, kiri);
+    let services = services(engine, kiri, &settings);
     gpui_platform::application().run(move |cx: &mut App| {
         kai_ui::bind_keys(cx);
         // The window opens on the main loop's next turn, not in this
@@ -242,7 +254,7 @@ mod tests {
     use super::*;
 
     fn args(a: &[&str]) -> Result<Args, String> {
-        parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>(), None)
     }
 
     #[test]

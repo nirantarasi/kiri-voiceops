@@ -50,6 +50,7 @@ fn services_with(h: &Harness, launcher: Option<Arc<FakeLauncher>>) -> Services {
         containers,
         activity: h.activity.clone(),
         engine,
+        voiceops: None,
     }
 }
 

@@ -8,6 +8,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod voiceops;
+
 use std::collections::VecDeque;
 use std::ops::ControlFlow;
 use std::sync::{Mutex, MutexGuard};
@@ -21,7 +23,7 @@ use kai_domain::{
     EngineInfo, EngineLauncher, EventPublisher, ExitDiagnostics, RuntimeError,
 };
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 

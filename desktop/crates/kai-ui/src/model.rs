@@ -6,6 +6,7 @@ use kai_domain::{Container, ContainerAction};
 /// A section the shell can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
+    VoiceOps,
     Overview,
     Containers,
     Images,
@@ -15,6 +16,7 @@ pub enum Section {
 impl Section {
     pub fn title(self) -> &'static str {
         match self {
+            Self::VoiceOps => "Kiri VoiceOps",
             Self::Overview => "Overview",
             Self::Containers => "Containers",
             Self::Images => "Images",
@@ -43,7 +45,13 @@ impl NavItem {
 
 /// The sidebar, in groups, as the product specification orders it.
 pub const NAV: &[(&str, &[NavItem])] = &[
-    ("", &[NavItem::Live(Section::Overview)]),
+    (
+        "",
+        &[
+            NavItem::Live(Section::VoiceOps),
+            NavItem::Live(Section::Overview),
+        ],
+    ),
     (
         "AI Workspace",
         &[
@@ -211,6 +219,7 @@ mod tests {
     #[test]
     fn every_live_section_is_in_the_sidebar_once() {
         for s in [
+            Section::VoiceOps,
             Section::Overview,
             Section::Containers,
             Section::Images,
