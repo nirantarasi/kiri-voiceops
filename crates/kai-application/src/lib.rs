@@ -13,6 +13,7 @@ mod error;
 pub mod overview;
 pub mod search;
 pub mod settings;
+pub mod voiceops;
 
 pub use activity::ActivityFeed;
 pub use containers::{
