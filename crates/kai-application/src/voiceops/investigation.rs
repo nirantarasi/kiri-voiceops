@@ -227,7 +227,7 @@ pub fn analyze(g: Gathered<'_>) -> Investigation {
     if let Some(err) = &i.engine_error {
         facts.push(format!("Engine error: {}", redact(err)));
     }
-    if let Some(s) = g.stats {
+    if let Some(s) = g.stats.filter(|s| s.memory_limit_bytes > 0) {
         facts.push(format!(
             "CPU {:.1}%, memory {} MiB of {} MiB ({:.1}%)",
             s.cpu_percent,

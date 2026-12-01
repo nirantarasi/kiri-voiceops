@@ -156,9 +156,9 @@ impl Detector {
                 }
                 let deaths = t.deaths.len() as u32;
                 let looping = deaths >= threshold || o.restart_count >= threshold;
-                let code = exit_code.map_or_else(|| "unknown".into(), |c| c.to_string());
+                let exited = exit_code.map_or_else(|| "crashed".to_owned(), |c| format!("exited with code {c}"));
                 let mut evidence = vec![format!(
-                    "{name} exited with code {code} ({deaths} failure{} in the last {} min; restart count {})",
+                    "{name} {exited} ({deaths} failure{} in the last {} min; restart count {})",
                     if deaths == 1 { "" } else { "s" },
                     window.as_secs().div_ceil(60),
                     o.restart_count
@@ -181,7 +181,10 @@ impl Detector {
                         o.restart_count
                     )
                 } else {
-                    format!("{name} exited unexpectedly with code {code}")
+                    match exit_code {
+                        Some(c) => format!("{name} exited unexpectedly with code {c}"),
+                        None => format!("{name} crashed and was restarted by Docker"),
+                    }
                 };
                 Self::decide(t, cooldown, o.at, severity, description, evidence)
             }

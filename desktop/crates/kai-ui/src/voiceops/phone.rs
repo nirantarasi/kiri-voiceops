@@ -7,7 +7,7 @@ use gpui::{AnyElement, Context, FontWeight, SharedString, div, px, rgb};
 use super::VoiceOpsView;
 use super::format;
 use super::voice::transcript;
-use super::widgets::{self, call_colour, chip, panel, row, tag};
+use super::widgets::{self, call_colour, panel, row, tag};
 use crate::components::{Button, ButtonSize};
 use crate::theme::Theme;
 
@@ -25,11 +25,17 @@ impl VoiceOpsView {
                 "Kiri calls only for incidents at or above the configured severity, respects the cooldown, and retries a limited number of times.",
             ));
         if !s.calls_configured {
-            settings = settings.child(chip(
-                theme,
-                "Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, KIRI_PUBLIC_BASE_URL and KIRI_OWNER_PHONE_NUMBER",
-                theme.warn,
-            ));
+            settings = settings.child(
+                div()
+                    .p_2()
+                    .rounded_md()
+                    .text_xs()
+                    .bg(Theme::tint(theme.warn, 0x18))
+                    .border_1()
+                    .border_color(Theme::tint(theme.warn, 0x55))
+                    .text_color(rgb(theme.text))
+                    .child("To place calls, set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER, KIRI_PUBLIC_BASE_URL and KIRI_OWNER_PHONE_NUMBER (see docs/voiceops.md)."),
+            );
         }
         settings = settings.child(
             div()

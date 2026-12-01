@@ -162,7 +162,7 @@ pub fn bullet(theme: &Theme, text: impl Into<SharedString>, colour: u32) -> Div 
         .items_start()
         .text_sm()
         .child(div().mt(px(6.)).child(status_dot(colour)))
-        .child(div().flex_1().text_color(rgb(theme.text)).child(text.into()))
+        .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme.text)).child(text.into()))
 }
 
 /// Monospace lines (logs).

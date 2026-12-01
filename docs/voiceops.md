@@ -16,6 +16,14 @@ DOCKER FAILURE → INVESTIGATION → OUTBOUND CALL → LIVE CONVERSATION
 Everything is Rust: the agent, the Docker client, the Gemini and Twilio
 integrations, audio, storage, the GPUI desktop and the demo controls.
 
+| Dashboard | Incidents |
+|---|---|
+| ![Dashboard](images/voiceops-dashboard.png) | ![Incident](images/voiceops-incidents.png) |
+| **Voice** | **Phone** |
+| ![Voice](images/voiceops-voice.png) | ![Phone](images/voiceops-phone.png) |
+
+Screenshots of the app on Linux against a real Docker engine during the demo failure, before Gemini and Twilio keys were added (so voice and calls show as not configured).
+
 ## Architecture
 
 VoiceOps extends Kai's existing hexagonal architecture. The architecture

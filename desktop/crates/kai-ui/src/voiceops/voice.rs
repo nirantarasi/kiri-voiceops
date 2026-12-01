@@ -49,13 +49,13 @@ pub(super) fn transcript(theme: &Theme, c: Option<&ConversationView>, empty: &st
     list.into_any_element()
 }
 
-fn waveform(theme: &Theme, wave: &Wave, colour: u32) -> impl IntoElement {
+fn waveform(wave: &Wave, colour: u32) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .gap(px(3.))
+        .gap(px(2.))
         .h(px(56.))
-        .children(wave.bars(3.0, 52.0).into_iter().map(move |h| div().w(px(4.)).h(px(h)).rounded_full().bg(rgb(colour))))
+        .children(wave.bars(3.0, 52.0).into_iter().map(move |h| div().w(px(3.)).h(px(h)).rounded_full().bg(rgb(colour))))
 }
 
 impl VoiceOpsView {
@@ -146,8 +146,8 @@ impl VoiceOpsView {
                     .flex()
                     .gap_6()
                     .items_center()
-                    .child(div().flex().flex_col().items_center().gap_1().child(waveform(theme, &self.wave_in, theme.info)).child(widgets::note(theme, "you")))
-                    .child(div().flex().flex_col().items_center().gap_1().child(waveform(theme, &self.wave_out, theme.accent)).child(widgets::note(theme, "Kiri"))),
+                    .child(div().flex().flex_col().items_center().gap_1().child(waveform(&self.wave_in, theme.info)).child(widgets::note(theme, "you")))
+                    .child(div().flex().flex_col().items_center().gap_1().child(waveform(&self.wave_out, theme.accent)).child(widgets::note(theme, "Kiri"))),
             )
             .child(
                 div()

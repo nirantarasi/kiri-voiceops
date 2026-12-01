@@ -95,8 +95,8 @@ impl VoiceOpsView {
             selected: None,
             busy: None,
             flash: None,
-            wave_in: Wave::new(48),
-            wave_out: Wave::new(48),
+            wave_in: Wave::new(24),
+            wave_out: Wave::new(24),
             _poll: poll,
         }
     }
