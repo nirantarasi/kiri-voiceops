@@ -17,6 +17,16 @@ kai-domain.workspace = true
 kai-application.workspace = true
 kai-adapter-kiri.workspace = true
 kai-ui.workspace = true
+kai-adapter-gemini.workspace = true
+kai-adapter-twilio.workspace = true
+kai-adapter-audio.workspace = true
+kai-adapter-sqlite.workspace = true
+
+# Linux: some of GPUI's dependencies ask for fontconfig-sys's `dlopen` mode and
+# others for fontique without it, which does not compile. Unifying the
+# feature makes the Linux build consistent (macOS and Windows are unaffected).
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { version = "=0.11.1", features = ["fontconfig-dlopen"] }
 
 [lints]
 workspace = true

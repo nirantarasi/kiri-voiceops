@@ -82,24 +82,44 @@ impl SqliteStore {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn upsert(&self, table: &str, id: &str, at: i64, incident: Option<&str>, doc: &Value) -> Result<(), StoreError> {
+    fn upsert(
+        &self,
+        table: &str,
+        id: &str,
+        at: i64,
+        incident: Option<&str>,
+        doc: &Value,
+    ) -> Result<(), StoreError> {
         let c = self.conn();
         let sql = match table {
-            "incidents" | "restrictions" => format!("INSERT INTO {table} (id, at, doc) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET doc = excluded.doc"),
-            _ => format!("INSERT INTO {table} (id, at, incident_id, doc) VALUES (?1, ?2, ?4, ?3) ON CONFLICT(id) DO UPDATE SET doc = excluded.doc"),
+            "incidents" | "restrictions" => format!(
+                "INSERT INTO {table} (id, at, doc) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET doc = excluded.doc"
+            ),
+            _ => format!(
+                "INSERT INTO {table} (id, at, incident_id, doc) VALUES (?1, ?2, ?4, ?3) ON CONFLICT(id) DO UPDATE SET doc = excluded.doc"
+            ),
         };
         if incident.is_some() || !matches!(table, "incidents" | "restrictions") {
-            c.execute(&sql, params![id, at, doc.to_string(), incident]).map_err(err)?;
+            c.execute(&sql, params![id, at, doc.to_string(), incident])
+                .map_err(err)?;
         } else {
-            c.execute(&sql, params![id, at, doc.to_string()]).map_err(err)?;
+            c.execute(&sql, params![id, at, doc.to_string()])
+                .map_err(err)?;
         }
         Ok(())
     }
 
-    fn docs<T>(&self, table: &str, limit: usize, decode: impl Fn(&Value) -> Result<T, String>) -> Result<Vec<T>, StoreError> {
+    fn docs<T>(
+        &self,
+        table: &str,
+        limit: usize,
+        decode: impl Fn(&Value) -> Result<T, String>,
+    ) -> Result<Vec<T>, StoreError> {
         let c = self.conn();
         let mut stmt = c
-            .prepare(&format!("SELECT doc FROM {table} ORDER BY at DESC, rowid DESC LIMIT ?1"))
+            .prepare(&format!(
+                "SELECT doc FROM {table} ORDER BY at DESC, rowid DESC LIMIT ?1"
+            ))
             .map_err(err)?;
         let rows = stmt
             .query_map(params![limit as i64], |r| r.get::<_, String>(0))
@@ -120,7 +140,11 @@ impl SqliteStore {
     /// The number of audit rows for an incident (diagnostics).
     pub fn audit_count(&self, incident: &str) -> Result<i64, StoreError> {
         self.conn()
-            .query_row("SELECT COUNT(*) FROM audit WHERE incident_id = ?1", params![incident], |r| r.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM audit WHERE incident_id = ?1",
+                params![incident],
+                |r| r.get(0),
+            )
             .optional()
             .map_err(err)
             .map(|n| n.unwrap_or(0))
@@ -129,7 +153,13 @@ impl SqliteStore {
 
 impl VoiceOpsStore for SqliteStore {
     fn save_incident(&self, i: &Incident) -> Result<(), StoreError> {
-        self.upsert("incidents", i.id.as_str(), codec::ms(i.detected_at), None, &codec::incident_to(i))
+        self.upsert(
+            "incidents",
+            i.id.as_str(),
+            codec::ms(i.detected_at),
+            None,
+            &codec::incident_to(i),
+        )
     }
 
     fn incidents(&self, limit: usize) -> Result<Vec<Incident>, StoreError> {
@@ -165,7 +195,13 @@ impl VoiceOpsStore for SqliteStore {
     }
 
     fn save_restriction(&self, r: &Restriction) -> Result<(), StoreError> {
-        self.upsert("restrictions", r.id.as_str(), codec::ms(r.created_at), None, &codec::restriction_to(r))
+        self.upsert(
+            "restrictions",
+            r.id.as_str(),
+            codec::ms(r.created_at),
+            None,
+            &codec::restriction_to(r),
+        )
     }
 
     fn restrictions(&self) -> Result<Vec<Restriction>, StoreError> {
@@ -200,7 +236,15 @@ impl VoiceOpsStore for SqliteStore {
             .map_err(err)?;
         let rows = stmt
             .query_map(params![limit as i64], |r| {
-                Ok(codec::audit_from_row(r.get(0)?, &r.get::<_, String>(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+                Ok(codec::audit_from_row(
+                    r.get(0)?,
+                    &r.get::<_, String>(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
             })
             .map_err(err)?;
         let mut out = Vec::new();

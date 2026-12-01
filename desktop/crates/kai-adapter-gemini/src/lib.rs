@@ -186,7 +186,9 @@ pub fn from_json(v: &Value) -> ToolValue {
             .unwrap_or_else(|| ToolValue::Float(n.as_f64().unwrap_or(0.0))),
         Value::String(s) => ToolValue::Str(s.clone()),
         Value::Array(a) => ToolValue::List(a.iter().map(from_json).collect()),
-        Value::Object(o) => ToolValue::Map(o.iter().map(|(k, v)| (k.clone(), from_json(v))).collect()),
+        Value::Object(o) => {
+            ToolValue::Map(o.iter().map(|(k, v)| (k.clone(), from_json(v))).collect())
+        }
     }
 }
 
@@ -199,7 +201,9 @@ pub fn to_json(v: &ToolValue) -> Value {
         ToolValue::Float(f) => json!(f),
         ToolValue::Str(s) => json!(s),
         ToolValue::List(l) => Value::Array(l.iter().map(to_json).collect()),
-        ToolValue::Map(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), to_json(v))).collect()),
+        ToolValue::Map(m) => {
+            Value::Object(m.iter().map(|(k, v)| (k.clone(), to_json(v))).collect())
+        }
     }
 }
 
@@ -255,7 +259,9 @@ impl VoiceModel for GeminiLive {
         let config = self.session_config(&setup);
         let session = self
             .runtime
-            .block_on(async { tokio::time::timeout(CONNECT_TIMEOUT, Session::connect(config)).await })
+            .block_on(async {
+                tokio::time::timeout(CONNECT_TIMEOUT, Session::connect(config)).await
+            })
             .map_err(|_| VoiceModelError::Connect("timed out connecting to Gemini Live".into()))?
             .map_err(|e| VoiceModelError::Connect(e.to_string()))?;
         let (in_tx, in_rx) = sync_channel::<ModelInput>(256);
@@ -271,11 +277,14 @@ impl VoiceModel for GeminiLive {
                 if let ServerEvent::ToolCall(calls) = &event {
                     if calls.len() > 1 {
                         for c in calls.iter().cloned() {
-                            if send(&out, ModelOutput::ToolCall(ToolCall {
-                                id: c.id,
-                                name: c.name,
-                                args: from_json(&c.args),
-                            }))
+                            if send(
+                                &out,
+                                ModelOutput::ToolCall(ToolCall {
+                                    id: c.id,
+                                    name: c.name,
+                                    args: from_json(&c.args),
+                                }),
+                            )
                             .is_err()
                             {
                                 return;
@@ -331,12 +340,22 @@ fn send(out: &SyncSender<ModelOutput>, o: ModelOutput) -> Result<(), ()> {
     }
 }
 
-fn forward(handle: &tokio::runtime::Handle, session: Session, rx: Receiver<ModelInput>, out: SyncSender<ModelOutput>) {
+fn forward(
+    handle: &tokio::runtime::Handle,
+    session: Session,
+    rx: Receiver<ModelInput>,
+    out: SyncSender<ModelOutput>,
+) {
     while let Ok(input) = rx.recv() {
         let sent = match input {
-            ModelInput::Audio(chunk) => handle.block_on(session.send_audio_at_rate(&pcm_le(&chunk.samples), chunk.sample_rate)),
+            ModelInput::Audio(chunk) => handle
+                .block_on(session.send_audio_at_rate(&pcm_le(&chunk.samples), chunk.sample_rate)),
             ModelInput::Text(t) => handle.block_on(session.send_text(&t)),
-            ModelInput::ToolResult { call_id, name, result } => handle.block_on(session.send_tool_response(vec![FunctionResponse {
+            ModelInput::ToolResult {
+                call_id,
+                name,
+                result,
+            } => handle.block_on(session.send_tool_response(vec![FunctionResponse {
                 id: call_id,
                 name,
                 response: response_object(&result),
@@ -344,11 +363,14 @@ fn forward(handle: &tokio::runtime::Handle, session: Session, rx: Receiver<Model
             ModelInput::Close => break,
         };
         if let Err(e) = sent {
-            let _ = out.try_send(ModelOutput::Closed(Some(format!("sending to Gemini failed: {e}"))));
+            let _ = out.try_send(ModelOutput::Closed(Some(format!(
+                "sending to Gemini failed: {e}"
+            ))));
             break;
         }
     }
-    let _ = handle.block_on(async { tokio::time::timeout(Duration::from_secs(3), session.close()).await });
+    let _ = handle
+        .block_on(async { tokio::time::timeout(Duration::from_secs(3), session.close()).await });
 }
 
 #[cfg(test)]
@@ -393,17 +415,25 @@ mod tests {
     fn values_round_trip_and_responses_are_objects() {
         let v = json!({"container": "payment", "lines": 20, "ok": true, "xs": [1.5, null]});
         assert_eq!(to_json(&from_json(&v)), v);
-        assert_eq!(response_object(&ToolValue::List(vec![])), json!({"result": []}));
+        assert_eq!(
+            response_object(&ToolValue::List(vec![])),
+            json!({"result": []})
+        );
     }
 
     #[test]
     fn audio_and_control_events_map() {
-        let Some(ModelOutput::Audio(a)) = map_event(ServerEvent::ModelAudio(vec![1u8, 0, 255, 255].into())) else {
+        let Some(ModelOutput::Audio(a)) =
+            map_event(ServerEvent::ModelAudio(vec![1u8, 0, 255, 255].into()))
+        else {
             panic!()
         };
         assert_eq!(a.samples, [1, -1]);
         assert_eq!(a.sample_rate, 24_000);
-        assert_eq!(map_event(ServerEvent::Interrupted), Some(ModelOutput::Interrupted));
+        assert_eq!(
+            map_event(ServerEvent::Interrupted),
+            Some(ModelOutput::Interrupted)
+        );
         assert_eq!(map_event(ServerEvent::SetupComplete), None);
         assert_eq!(pcm_le(&[1, -1]), [1, 0, 255, 255]);
     }

@@ -3609,9 +3609,14 @@ dependencies = [
 name = "kai-desktop"
 version = "0.0.0"
 dependencies = [
+ "fontique 0.11.1",
  "gpui-ce",
  "gpui_ce_platform",
+ "kai-adapter-audio",
+ "kai-adapter-gemini",
  "kai-adapter-kiri",
+ "kai-adapter-sqlite",
+ "kai-adapter-twilio",
  "kai-application",
  "kai-domain",
  "kai-ui",

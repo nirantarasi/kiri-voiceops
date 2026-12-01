@@ -29,6 +29,10 @@ kai-application = { path = "../crates/kai-application" }
 kai-adapter-kiri = { path = "../crates/kai-adapter-kiri" }
 kai-testkit = { path = "../crates/kai-testkit" }
 kai-ui = { path = "crates/kai-ui" }
+kai-adapter-gemini = { path = "crates/kai-adapter-gemini" }
+kai-adapter-twilio = { path = "crates/kai-adapter-twilio" }
+kai-adapter-audio = { path = "crates/kai-adapter-audio" }
+kai-adapter-sqlite = { path = "crates/kai-adapter-sqlite" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "f82a87d29a229fb16dfc5796f72f375bf372e442" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "f82a87d29a229fb16dfc5796f72f375bf372e442" }
 rune-core = { git = "https://github.com/anomalyco/rune", rev = "f82a87d29a229fb16dfc5796f72f375bf372e442" }

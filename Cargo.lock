@@ -740,6 +740,7 @@ version = "0.0.0"
 dependencies = [
  "kai-application",
  "kai-domain",
+ "kai-testkit",
  "serde_json",
 ]
 

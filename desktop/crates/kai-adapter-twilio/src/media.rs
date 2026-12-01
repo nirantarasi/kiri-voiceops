@@ -13,7 +13,9 @@ use std::time::Duration;
 use axum::extract::ws::{Message, WebSocket};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use kai_domain::voiceops::{AudioChunk, CallId, ConversationInput, ConversationLink, ConversationOutput};
+use kai_domain::voiceops::{
+    AudioChunk, CallId, ConversationInput, ConversationLink, ConversationOutput,
+};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -39,7 +41,9 @@ pub struct StreamStart {
 pub fn parse_start(v: &Value) -> Result<StreamStart, String> {
     let start = &v["start"];
     let format = &start["mediaFormat"];
-    if format["encoding"].as_str() != Some("audio/x-mulaw") || format["sampleRate"].as_u64() != Some(8000) {
+    if format["encoding"].as_str() != Some("audio/x-mulaw")
+        || format["sampleRate"].as_u64() != Some(8000)
+    {
         return Err(format!("unsupported media format: {format}"));
     }
     let stream_sid = start["streamSid"]
@@ -53,7 +57,10 @@ pub fn parse_start(v: &Value) -> Result<StreamStart, String> {
         .as_str()
         .and_then(CallId::new)
         .ok_or("start without a call_id parameter")?;
-    let token = params["token"].as_str().ok_or("start without a token")?.to_owned();
+    let token = params["token"]
+        .as_str()
+        .ok_or("start without a token")?
+        .to_owned();
     Ok(StreamStart {
         stream_sid,
         call_id,
@@ -93,7 +100,10 @@ pub async fn run(mut ws: WebSocket, shared: Arc<Shared>) {
         }
     };
     if !shared.take_token(&start.call_id, &start.token) {
-        (shared.log)(format!("media stream refused: bad or reused token for call {}", start.call_id));
+        (shared.log)(format!(
+            "media stream refused: bad or reused token for call {}",
+            start.call_id
+        ));
         close(&mut ws).await;
         return;
     }
@@ -105,7 +115,10 @@ pub async fn run(mut ws: WebSocket, shared: Arc<Shared>) {
     let link = match opened {
         Ok(link) => link,
         Err(e) => {
-            (shared.log)(format!("call {}: conversation could not start: {e}", start.call_id));
+            (shared.log)(format!(
+                "call {}: conversation could not start: {e}",
+                start.call_id
+            ));
             close(&mut ws).await;
             return;
         }
@@ -115,7 +128,9 @@ pub async fn run(mut ws: WebSocket, shared: Arc<Shared>) {
 
 async fn wait_for_start(ws: &mut WebSocket) -> Result<StreamStart, String> {
     while let Some(msg) = ws.recv().await {
-        let Ok(Message::Text(text)) = msg else { continue };
+        let Ok(Message::Text(text)) = msg else {
+            continue;
+        };
         let v: Value = serde_json::from_str(&text).map_err(|_| "not JSON")?;
         match v["event"].as_str() {
             Some("connected") => continue,

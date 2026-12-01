@@ -118,7 +118,11 @@ struct Handle {
 
 impl AudioStream for Handle {
     fn play(&self, chunk: AudioChunk) {
-        let samples: Vec<f32> = chunk.samples.iter().map(|&s| f32::from(s) / 32768.0).collect();
+        let samples: Vec<f32> = chunk
+            .samples
+            .iter()
+            .map(|&s| f32::from(s) / 32768.0)
+            .collect();
         let resampled = {
             let mut r = lock(&self.playback.resampler);
             let r = r.get_or_insert_with(|| Resampler::new(chunk.sample_rate, self.playback.rate));
@@ -198,7 +202,11 @@ fn input_stream(
             let f = on_samples;
             device.build_input_stream(
                 &config,
-                move |data: &[f32], _| f(&mut data.chunks(channels).map(|fr| fr.iter().sum::<f32>() / fr.len() as f32)),
+                move |data: &[f32], _| {
+                    f(&mut data
+                        .chunks(channels)
+                        .map(|fr| fr.iter().sum::<f32>() / fr.len() as f32))
+                },
                 err,
                 None,
             )
@@ -208,21 +216,31 @@ fn input_stream(
             device.build_input_stream(
                 &config,
                 move |data: &[i16], _| {
-                    f(&mut data
-                        .chunks(channels)
-                        .map(|fr| fr.iter().map(|&s| f32::from(s) / 32768.0).sum::<f32>() / fr.len() as f32))
+                    f(&mut data.chunks(channels).map(|fr| {
+                        fr.iter().map(|&s| f32::from(s) / 32768.0).sum::<f32>() / fr.len() as f32
+                    }))
                 },
                 err,
                 None,
             )
         }
-        other => return Err(AudioError(format!("unsupported microphone sample format {other:?}"))),
+        other => {
+            return Err(AudioError(format!(
+                "unsupported microphone sample format {other:?}"
+            )));
+        }
     }
     .map_err(|e| AudioError(format!("cannot open the microphone: {e}")))?;
     Ok(stream)
 }
 
-fn output_stream(device: &cpal::Device, playback: Arc<Playback>, levels: Arc<Levels>, config: StreamConfig, format: SampleFormat) -> Result<cpal::Stream, AudioError> {
+fn output_stream(
+    device: &cpal::Device,
+    playback: Arc<Playback>,
+    levels: Arc<Levels>,
+    config: StreamConfig,
+    format: SampleFormat,
+) -> Result<cpal::Stream, AudioError> {
     let channels = usize::from(config.channels.max(1));
     let fill = move |frames: usize, write: &mut dyn FnMut(usize, f32)| {
         let mut q = lock(&playback.queue);
@@ -246,18 +264,27 @@ fn output_stream(device: &cpal::Device, playback: Arc<Playback>, levels: Arc<Lev
         ),
         SampleFormat::I16 => device.build_output_stream(
             &config,
-            move |data: &mut [i16], _| fill(data.len() / channels, &mut |i, s| data[i] = (s.clamp(-1.0, 1.0) * 32767.0) as i16),
+            move |data: &mut [i16], _| {
+                fill(data.len() / channels, &mut |i, s| {
+                    data[i] = (s.clamp(-1.0, 1.0) * 32767.0) as i16
+                })
+            },
             err,
             None,
         ),
-        other => return Err(AudioError(format!("unsupported speaker sample format {other:?}"))),
+        other => {
+            return Err(AudioError(format!(
+                "unsupported speaker sample format {other:?}"
+            )));
+        }
     }
     .map_err(|e| AudioError(format!("cannot open the speakers: {e}")))
 }
 
 impl AudioDevice for SystemAudio {
     fn open(&self, mic: SyncSender<AudioChunk>) -> Result<Box<dyn AudioStream>, AudioError> {
-        let (ready_tx, ready_rx) = sync_channel::<Result<(Arc<Playback>, Arc<Levels>), AudioError>>(1);
+        let (ready_tx, ready_rx) =
+            sync_channel::<Result<(Arc<Playback>, Arc<Levels>), AudioError>>(1);
         let (stop_tx, stop_rx) = sync_channel::<()>(0);
         std::thread::Builder::new()
             .name("kiri-audio".into())
@@ -282,9 +309,19 @@ impl AudioDevice for SystemAudio {
                         rate: out_config.sample_rate.0,
                     });
                     let in_stream = input_stream(&input, mic, levels.clone())?;
-                    let out_stream = output_stream(&output, playback.clone(), levels.clone(), out_config, out_format)?;
-                    in_stream.play().map_err(|e| AudioError(format!("cannot start the microphone: {e}")))?;
-                    out_stream.play().map_err(|e| AudioError(format!("cannot start the speakers: {e}")))?;
+                    let out_stream = output_stream(
+                        &output,
+                        playback.clone(),
+                        levels.clone(),
+                        out_config,
+                        out_format,
+                    )?;
+                    in_stream
+                        .play()
+                        .map_err(|e| AudioError(format!("cannot start the microphone: {e}")))?;
+                    out_stream
+                        .play()
+                        .map_err(|e| AudioError(format!("cannot start the speakers: {e}")))?;
                     Ok((playback, levels, in_stream, out_stream))
                 })();
                 match opened {

@@ -13,11 +13,13 @@ use kai_domain::voiceops::{
 use serde_json::{Value, json};
 
 pub fn ms(t: SystemTime) -> i64 {
-    t.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+    t.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 pub fn time(v: &Value) -> Option<SystemTime> {
-    v.as_i64().map(|n| SystemTime::UNIX_EPOCH + Duration::from_millis(n.max(0) as u64))
+    v.as_i64()
+        .map(|n| SystemTime::UNIX_EPOCH + Duration::from_millis(n.max(0) as u64))
 }
 
 fn opt_ms(t: Option<SystemTime>) -> Value {
@@ -29,7 +31,11 @@ fn s(v: &Value) -> String {
 }
 
 fn strings(v: &Value) -> Vec<String> {
-    v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect()
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().map(str::to_owned))
+        .collect()
 }
 
 fn bad(what: &str) -> String {
@@ -133,7 +139,10 @@ pub fn incident_from(v: &Value) -> Result<Incident, String> {
         investigation,
         recovery: recovery_from(&v["recovery"]),
         notification: notification_from(&v["notification"]),
-        call_ids: strings(&v["call_ids"]).into_iter().filter_map(CallId::new).collect(),
+        call_ids: strings(&v["call_ids"])
+            .into_iter()
+            .filter_map(CallId::new)
+            .collect(),
         timeline: v["timeline"]
             .as_array()
             .into_iter()
@@ -232,7 +241,8 @@ pub fn approval_from(v: &Value) -> Result<ApprovalRequest, String> {
     Ok(ApprovalRequest {
         id: ApprovalId::new(s(&v["id"])).ok_or_else(|| bad("approval id"))?,
         incident_id: v["incident_id"].as_str().and_then(IncidentId::new),
-        conversation_id: ConversationId::new(s(&v["conversation_id"])).ok_or_else(|| bad("conversation id"))?,
+        conversation_id: ConversationId::new(s(&v["conversation_id"]))
+            .ok_or_else(|| bad("conversation id"))?,
         channel: Channel::parse(&s(&v["channel"])).unwrap_or(Channel::Desktop),
         operation: Operation::parse(&s(&v["operation"])).ok_or_else(|| bad("operation"))?,
         target_id: ContainerId::new(s(&v["target_id"])).map_err(|_| bad("target"))?,
@@ -263,7 +273,8 @@ pub fn restriction_from(v: &Value) -> Result<Restriction, String> {
     Ok(Restriction {
         id: RestrictionId::new(s(&v["id"])).ok_or_else(|| bad("restriction id"))?,
         incident_id: v["incident_id"].as_str().and_then(IncidentId::new),
-        kind: RestrictionKind::from_code(&s(&v["kind"]), &s(&v["target"])).ok_or_else(|| bad("restriction"))?,
+        kind: RestrictionKind::from_code(&s(&v["kind"]), &s(&v["target"]))
+            .ok_or_else(|| bad("restriction"))?,
         created_at: time(&v["created_at"]).unwrap_or(SystemTime::UNIX_EPOCH),
         source: s(&v["source"]),
         active: v["active"].as_bool().unwrap_or(true),

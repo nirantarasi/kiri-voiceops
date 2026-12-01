@@ -78,7 +78,10 @@ impl TwilioConfig {
         }
         let base = self.public_base_url.trim_end_matches('/');
         if !base.starts_with("https://") || base.contains('?') || base.contains('#') {
-            return Err("KIRI_PUBLIC_BASE_URL must be an https:// URL Twilio can reach (e.g. your tunnel)".into());
+            return Err(
+                "KIRI_PUBLIC_BASE_URL must be an https:// URL Twilio can reach (e.g. your tunnel)"
+                    .into(),
+            );
         }
         Ok(())
     }
@@ -92,7 +95,10 @@ impl TwilioConfig {
     }
 
     pub fn media_url(&self) -> String {
-        format!("wss://{}/twilio/media", self.base().trim_start_matches("https://"))
+        format!(
+            "wss://{}/twilio/media",
+            self.base().trim_start_matches("https://")
+        )
     }
 }
 
@@ -145,7 +151,9 @@ pub struct TwilioTelephony {
 
 impl std::fmt::Debug for TwilioTelephony {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TwilioTelephony").field("config", &self.config).finish_non_exhaustive()
+        f.debug_struct("TwilioTelephony")
+            .field("config", &self.config)
+            .finish_non_exhaustive()
     }
 }
 
@@ -173,14 +181,21 @@ impl PhoneCallGateway for GatewaySlot {
         }
     }
 
-    fn open_conversation(&self, call_id: &CallId) -> Result<kai_domain::voiceops::ConversationLink, String> {
+    fn open_conversation(
+        &self,
+        call_id: &CallId,
+    ) -> Result<kai_domain::voiceops::ConversationLink, String> {
         let g = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        g.ok_or("Kiri is still starting".to_owned())?.open_conversation(call_id)
+        g.ok_or("Kiri is still starting".to_owned())?
+            .open_conversation(call_id)
     }
 }
 
 impl TwilioTelephony {
-    pub fn new(config: TwilioConfig, log: Arc<dyn Fn(String) + Send + Sync>) -> Result<(Self, Arc<GatewaySlot>), String> {
+    pub fn new(
+        config: TwilioConfig,
+        log: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Result<(Self, Arc<GatewaySlot>), String> {
         config.validate()?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -209,7 +224,11 @@ impl TwilioTelephony {
     }
 
     /// Connects the application and starts listening.
-    pub fn serve(&self, slot: &GatewaySlot, gateway: Arc<dyn PhoneCallGateway>) -> Result<TwilioServer, String> {
+    pub fn serve(
+        &self,
+        slot: &GatewaySlot,
+        gateway: Arc<dyn PhoneCallGateway>,
+    ) -> Result<TwilioServer, String> {
         *slot.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(gateway);
         let listener = self
             .runtime
@@ -228,8 +247,17 @@ impl TwilioTelephony {
 }
 
 impl Telephony for TwilioTelephony {
-    fn place_call(&self, call_id: &CallId, to: &PhoneNumber, ring_timeout_secs: u32, max_duration_secs: u32) -> Result<PlacedCall, TelephonyError> {
-        let token = self.shared.issue_token(call_id).map_err(TelephonyError::Unavailable)?;
+    fn place_call(
+        &self,
+        call_id: &CallId,
+        to: &PhoneNumber,
+        ring_timeout_secs: u32,
+        max_duration_secs: u32,
+    ) -> Result<PlacedCall, TelephonyError> {
+        let token = self
+            .shared
+            .issue_token(call_id)
+            .map_err(TelephonyError::Unavailable)?;
         let twiml = rest::connect_twiml(&self.config.media_url(), call_id, &token);
         let status_url = self.config.status_url(call_id);
         self.runtime.block_on(self.rest.create_call(
@@ -247,7 +275,11 @@ impl Telephony for TwilioTelephony {
     }
 
     fn describe(&self) -> String {
-        format!("Twilio from {} via {}", self.config.from.masked(), self.config.base())
+        format!(
+            "Twilio from {} via {}",
+            self.config.from.masked(),
+            self.config.base()
+        )
     }
 }
 
@@ -263,24 +295,46 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }
 
-async fn status_callback(State(shared): State<Arc<Shared>>, OriginalUri(uri): OriginalUri, headers: HeaderMap, body: Bytes) -> Response {
+async fn status_callback(
+    State(shared): State<Arc<Shared>>,
+    OriginalUri(uri): OriginalUri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     if body.len() > MAX_FORM {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
     let params: Vec<(String, String)> = form_urlencoded::parse(&body).into_owned().collect();
     // Twilio signs the URL it called: our public base plus path and query.
-    let url = format!("{}{}", shared.public_base, uri.path_and_query().map_or("", |p| p.as_str()));
-    let valid = header(&headers, "x-twilio-signature").is_some_and(|sig| signature::is_valid(&shared.auth_token, &url, &params, sig));
+    let url = format!(
+        "{}{}",
+        shared.public_base,
+        uri.path_and_query().map_or("", |p| p.as_str())
+    );
+    let valid = header(&headers, "x-twilio-signature")
+        .is_some_and(|sig| signature::is_valid(&shared.auth_token, &url, &params, sig));
     if !valid {
-        (shared.log)("rejected a status callback with a missing or invalid Twilio signature".into());
+        (shared.log)(
+            "rejected a status callback with a missing or invalid Twilio signature".into(),
+        );
         return StatusCode::FORBIDDEN.into_response();
     }
     let call = uri
         .query()
-        .and_then(|q| form_urlencoded::parse(q.as_bytes()).find(|(k, _)| k == "call").map(|(_, v)| v.into_owned()))
+        .and_then(|q| {
+            form_urlencoded::parse(q.as_bytes())
+                .find(|(k, _)| k == "call")
+                .map(|(_, v)| v.into_owned())
+        })
         .and_then(CallId::new);
-    let field = |k: &str| params.iter().find(|(name, _)| name == k).map(|(_, v)| v.as_str());
-    let (Some(call), Some(sid), Some(status)) = (call, field("CallSid"), field("CallStatus")) else {
+    let field = |k: &str| {
+        params
+            .iter()
+            .find(|(name, _)| name == k)
+            .map(|(_, v)| v.as_str())
+    };
+    let (Some(call), Some(sid), Some(status)) = (call, field("CallSid"), field("CallStatus"))
+    else {
         return StatusCode::BAD_REQUEST.into_response();
     };
     let update = ProviderCallUpdate {
@@ -293,14 +347,25 @@ async fn status_callback(State(shared): State<Arc<Shared>>, OriginalUri(uri): Or
     StatusCode::NO_CONTENT.into_response()
 }
 
-async fn media_stream(State(shared): State<Arc<Shared>>, OriginalUri(uri): OriginalUri, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+async fn media_stream(
+    State(shared): State<Arc<Shared>>,
+    OriginalUri(uri): OriginalUri,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
     // Twilio signs the handshake; check it when present. Every stream must
     // still present its call's one-time token, checked in `media::run`.
     if let Some(sig) = header(&headers, "x-twilio-signature") {
         let path = uri.path_and_query().map_or("/twilio/media", |p| p.as_str());
         let host = shared.public_base.trim_start_matches("https://");
-        let candidates = [format!("wss://{host}{path}"), format!("https://{host}{path}")];
-        if !candidates.iter().any(|u| signature::is_valid(&shared.auth_token, u, &[], sig)) {
+        let candidates = [
+            format!("wss://{host}{path}"),
+            format!("https://{host}{path}"),
+        ];
+        if !candidates
+            .iter()
+            .any(|u| signature::is_valid(&shared.auth_token, u, &[], sig))
+        {
             (shared.log)("rejected a media stream with an invalid Twilio signature".into());
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -327,13 +392,19 @@ mod tests {
     fn urls_follow_the_public_base() {
         let c = config();
         assert!(c.validate().is_ok());
-        assert_eq!(c.status_url(&CallId::new("call-1").unwrap()), "https://kiri.example/twilio/status?call=call-1");
+        assert_eq!(
+            c.status_url(&CallId::new("call-1").unwrap()),
+            "https://kiri.example/twilio/status?call=call-1"
+        );
         assert_eq!(c.media_url(), "wss://kiri.example/twilio/media");
         let insecure = TwilioConfig {
             public_base_url: "http://localhost:8787".into(),
             ..config()
         };
-        assert!(insecure.validate().is_err(), "Twilio needs a public https endpoint");
+        assert!(
+            insecure.validate().is_err(),
+            "Twilio needs a public https endpoint"
+        );
         assert!(!format!("{:?}", config()).contains("0123456789abcdef"));
     }
 

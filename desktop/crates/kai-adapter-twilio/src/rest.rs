@@ -53,7 +53,9 @@ impl std::fmt::Debug for Rest {
 
 fn twilio_error(status: reqwest::StatusCode, body: &Value) -> TelephonyError {
     let message = body["message"].as_str().unwrap_or("no message");
-    let code = body["code"].as_i64().map_or_else(String::new, |c| format!(" (Twilio error {c})"));
+    let code = body["code"]
+        .as_i64()
+        .map_or_else(String::new, |c| format!(" (Twilio error {c})"));
     let m = format!("HTTP {}: {message}{code}", status.as_u16());
     if status.is_server_error() {
         TelephonyError::Unavailable(m)
@@ -105,7 +107,9 @@ impl Rest {
             ("Timeout", &timeout),
             ("TimeLimit", &limit),
         ];
-        let body: String = form_urlencoded::Serializer::new(String::new()).extend_pairs(form).finish();
+        let body: String = form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(form)
+            .finish();
         let r = self
             .http
             .post(format!("{API}/Accounts/{}/Calls.json", self.account_sid))
@@ -123,7 +127,9 @@ impl Rest {
         let sid = json["sid"]
             .as_str()
             .filter(|s| s.starts_with("CA"))
-            .ok_or_else(|| TelephonyError::Unavailable("Twilio answered without a call SID".into()))?;
+            .ok_or_else(|| {
+                TelephonyError::Unavailable("Twilio answered without a call SID".into())
+            })?;
         Ok(PlacedCall {
             provider_call_id: sid.to_owned(),
             status: CallStatus::parse(json["status"].as_str().unwrap_or("queued")),
@@ -140,7 +146,10 @@ impl Rest {
         for status in ["completed", "canceled"] {
             let r = self
                 .http
-                .post(format!("{API}/Accounts/{}/Calls/{sid}.json", self.account_sid))
+                .post(format!(
+                    "{API}/Accounts/{}/Calls/{sid}.json",
+                    self.account_sid
+                ))
                 .basic_auth(&self.account_sid, Some(&self.auth_token))
                 .form(&[("Status", status)])
                 .send()
@@ -164,7 +173,11 @@ mod tests {
     #[test]
     fn twiml_escapes_everything_it_interpolates() {
         let id = CallId::new("call-1-2").unwrap();
-        let t = connect_twiml("wss://kiri.example/twilio/media?a=1&b=\"2\"", &id, "tok<en>");
+        let t = connect_twiml(
+            "wss://kiri.example/twilio/media?a=1&b=\"2\"",
+            &id,
+            "tok<en>",
+        );
         assert!(t.contains("url=\"wss://kiri.example/twilio/media?a=1&amp;b=&quot;2&quot;\""));
         assert!(t.contains("value=\"tok&lt;en&gt;\""));
         assert!(t.contains("<Connect><Stream"));

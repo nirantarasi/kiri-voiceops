@@ -17,6 +17,7 @@ pub mod settings_view;
 mod shell;
 pub mod state_machine;
 pub mod theme;
+pub mod voiceops;
 
 pub use command_palette::{CommandPalette, CommandPaletteAction};
 pub use container_detail::DetailTab;
@@ -29,3 +30,4 @@ pub use shell::{
 };
 pub use state_machine::{ActionEffect, ActionEvent, ActionState, step_action};
 pub use theme::ThemePreference;
+pub use voiceops::{Tab as VoiceOpsTab, VoiceOpsView};

@@ -11,7 +11,11 @@ type HmacSha1 = Hmac<Sha1>;
 
 fn mac(auth_token: &str, url: &str, params: &[(String, String)]) -> HmacSha1 {
     let mut sorted: Vec<&(String, String)> = params.iter().collect();
-    sorted.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()).then(a.1.as_bytes().cmp(b.1.as_bytes())));
+    sorted.sort_by(|a, b| {
+        a.0.as_bytes()
+            .cmp(b.0.as_bytes())
+            .then(a.1.as_bytes().cmp(b.1.as_bytes()))
+    });
     let mut m = HmacSha1::new_from_slice(auth_token.as_bytes()).expect("HMAC takes any key length");
     m.update(url.as_bytes());
     for (k, v) in sorted {
@@ -62,11 +66,36 @@ mod tests {
     fn any_change_invalidates() {
         let params = vec![("CallStatus".to_string(), "completed".to_string())];
         let good = sign("tok", "https://x.example/twilio/status?call=c1", &params);
-        assert!(is_valid("tok", "https://x.example/twilio/status?call=c1", &params, &good));
-        assert!(!is_valid("tok", "https://x.example/twilio/status?call=c2", &params, &good));
-        assert!(!is_valid("other", "https://x.example/twilio/status?call=c1", &params, &good));
+        assert!(is_valid(
+            "tok",
+            "https://x.example/twilio/status?call=c1",
+            &params,
+            &good
+        ));
+        assert!(!is_valid(
+            "tok",
+            "https://x.example/twilio/status?call=c2",
+            &params,
+            &good
+        ));
+        assert!(!is_valid(
+            "other",
+            "https://x.example/twilio/status?call=c1",
+            &params,
+            &good
+        ));
         let forged = vec![("CallStatus".to_string(), "in-progress".to_string())];
-        assert!(!is_valid("tok", "https://x.example/twilio/status?call=c1", &forged, &good));
-        assert!(!is_valid("tok", "https://x.example/twilio/status?call=c1", &params, "not base64!"));
+        assert!(!is_valid(
+            "tok",
+            "https://x.example/twilio/status?call=c1",
+            &forged,
+            &good
+        ));
+        assert!(!is_valid(
+            "tok",
+            "https://x.example/twilio/status?call=c1",
+            &params,
+            "not base64!"
+        ));
     }
 }

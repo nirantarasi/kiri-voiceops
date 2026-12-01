@@ -152,10 +152,15 @@ mod tests {
 
     #[test]
     fn mulaw_round_trips_within_quantisation() {
-        for s in [0i16, 1, -1, 100, -100, 1000, -1000, 8000, -8000, 32767, -32768] {
+        for s in [
+            0i16, 1, -1, 100, -100, 1000, -1000, 8000, -8000, 32767, -32768,
+        ] {
             let back = decode_sample(encode_sample(s));
             let tolerance = (i32::from(s).abs() / 16).max(8);
-            assert!((i32::from(back) - i32::from(s)).abs() <= tolerance, "{s} → {back}");
+            assert!(
+                (i32::from(back) - i32::from(s)).abs() <= tolerance,
+                "{s} → {back}"
+            );
         }
         // Reference values of the G.711 μ-law table.
         assert_eq!(encode_sample(0), 0xFF);
@@ -166,7 +171,10 @@ mod tests {
 
     fn tone(freq: f64, rate: u32, n: usize, start: usize) -> Vec<i16> {
         (start..start + n)
-            .map(|i| ((2.0 * std::f64::consts::PI * freq * i as f64 / f64::from(rate)).sin() * 10_000.0) as i16)
+            .map(|i| {
+                ((2.0 * std::f64::consts::PI * freq * i as f64 / f64::from(rate)).sin() * 10_000.0)
+                    as i16
+            })
             .collect()
     }
 
@@ -184,13 +192,22 @@ mod tests {
             out.extend(d.process(&tone(1_000.0, 24_000, size, pos)));
             pos += size;
         }
-        assert!((out.len() as i64 - (pos / 3) as i64).abs() <= 2, "{} vs {}", out.len(), pos / 3);
+        assert!(
+            (out.len() as i64 - (pos / 3) as i64).abs() <= 2,
+            "{} vs {}",
+            out.len(),
+            pos / 3
+        );
         let speech = rms(&out[100..]);
         assert!(speech > 6_000.0, "1 kHz passes: {speech}");
 
         let mut d = ToNarrowband::new(24_000);
         let aliased = d.process(&tone(6_000.0, 24_000, 4_800, 0));
-        assert!(rms(&aliased[100..]) < 300.0, "6 kHz is filtered: {}", rms(&aliased[100..]));
+        assert!(
+            rms(&aliased[100..]) < 300.0,
+            "6 kHz is filtered: {}",
+            rms(&aliased[100..])
+        );
     }
 
     #[test]
